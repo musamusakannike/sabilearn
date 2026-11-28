@@ -2,6 +2,7 @@ import { PublicQuizCourse, PublicQuizQuestion, PublicQuizTopic } from '@/types/p
 import { shuffleArray } from '@/utils/shuffleOptions';
 import { uilGet311Course } from './uil-get311';
 import { uilGet305Course } from './uil-get305';
+import { uilEnt211Course } from './uil-ent211';
 
 /**
  * Central registry of all public course quizzes.
@@ -13,6 +14,7 @@ import { uilGet305Course } from './uil-get305';
  * Hub page, topic runner, dynamic OG image, metadata, and sitemap update automatically.
  */
 export const PUBLIC_QUIZ_COURSES: PublicQuizCourse[] = [
+  uilEnt211Course,
   uilGet311Course,
   uilGet305Course,
 ];

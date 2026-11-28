@@ -36,11 +36,15 @@ export interface RecommendedCourse {
   chaptersCount?: number;
 }
 
+export type CourseLevel = 100 | 200 | 300 | 400;
+
 export interface PublicQuizCourse {
   /** URL segment under /public-quizzes/[courseSlug] */
   slug: string;
   /** Short course code e.g. "UIL-GET 311" */
   code: string;
+  /** Academic level e.g. 100, 200, 300, 400 */
+  level: CourseLevel;
   /** Full course name e.g. "Engineering Economics" */
   title: string;
   /** Institution & level badge e.g. "University of Ilorin · 300L Engineering" */

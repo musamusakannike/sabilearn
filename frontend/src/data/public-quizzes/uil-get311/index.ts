@@ -34,6 +34,7 @@ export const LAPLACE_COURSE_FALLBACK: RecommendedCourse = {
 export const uilGet311Course: PublicQuizCourse = {
   slug: 'uil-get311',
   code: 'UIL-GET 311',
+  level: 300,
   title: 'Engineering Economics',
   institution: 'University of Ilorin · 300L Engineering',
   description:

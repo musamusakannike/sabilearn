@@ -20,6 +20,7 @@ export const UIL_GET305_TOPICS: PublicQuizTopic[] = [
 export const uilGet305Course: PublicQuizCourse = {
   slug: 'uil-get305',
   code: 'UIL-GET 305',
+  level: 300,
   title: 'Engineering Statistics & Data Analytics',
   institution: 'University of Ilorin · 300L Engineering',
   description:
