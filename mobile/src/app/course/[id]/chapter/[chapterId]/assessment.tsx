@@ -38,6 +38,7 @@ import { isOnline } from '@/lib/offlineSync';
 import { useAuthStore } from '@/store/auth.store';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import RichMathText from '@/components/ui/RichMathText';
+import MarkdownRenderer from '@/components/ui/MarkdownRenderer';
 import EmptyState from '@/components/ui/EmptyState';
 import ScreenBackdrop from '@/components/common/ScreenBackdrop';
 import { ResponsiveContainer } from '@/components/ResponsiveContainer';
@@ -519,30 +520,29 @@ export default function ChapterAssessmentScreen() {
                   </Text>
                 </View>
 
-                <Text style={s.reviewQuestionText}>{q.question}</Text>
+                <MarkdownRenderer content={q.question} fontSize={fontSizes.sm} fontWeight="700" />
 
                 <View style={s.reviewAnswersWrap}>
-                  <View style={s.reviewAnswerRow}>
+                  <View style={s.reviewAnswerBlock}>
                     <Text style={s.reviewAnswerLabel}>Your answer: </Text>
-                    <Text style={[s.reviewAnswerVal, isCorrect ? s.valCorrect : s.valWrong]}>
-                      {uAns || '(No Answer)'}
-                    </Text>
+                    <MarkdownRenderer
+                      content={uAns || '(No Answer)'}
+                      color={isCorrect ? '#15803D' : '#DC2626'}
+                      fontSize={fontSizes.xs}
+                    />
                   </View>
 
                   {!isCorrect && (
-                    <View style={s.reviewAnswerRow}>
+                    <View style={s.reviewAnswerBlock}>
                       <Text style={s.reviewAnswerLabel}>Correct answer: </Text>
-                      <Text style={[s.reviewAnswerVal, s.valCorrect]}>{q.correctAnswer}</Text>
+                      <MarkdownRenderer content={q.correctAnswer} color="#15803D" fontSize={fontSizes.xs} />
                     </View>
                   )}
                 </View>
 
                 {q.explanation ? (
                   <View style={s.reviewExplanationBox}>
-                    <Text style={s.reviewExplanationText}>
-                      <Text style={{ fontWeight: '700' }}>Why: </Text>
-                      {q.explanation}
-                    </Text>
+                    <MarkdownRenderer content={`**Why:** ${q.explanation}`} color="#4B5563" fontSize={fontSizes.xs} />
                   </View>
                 ) : null}
               </View>
@@ -1189,43 +1189,23 @@ function makeStyles(c: any) {
       fontSize: 10,
       color: '#8E8E9F',
     },
-    reviewQuestionText: {
-      fontFamily: fontFamilies.sans,
-      fontSize: fontSizes.sm,
-      fontWeight: '700',
-      color: INK,
-    },
     reviewAnswersWrap: {
       gap: 2,
       marginTop: 4,
     },
-    reviewAnswerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
+    reviewAnswerBlock: {
+      gap: 2,
     },
     reviewAnswerLabel: {
       fontFamily: fontFamilies.sans,
       fontSize: fontSizes.xs,
       color: '#6B6B80',
     },
-    reviewAnswerVal: {
-      fontFamily: fontFamilies.sans,
-      fontSize: fontSizes.xs,
-      fontWeight: '700',
-    },
-    valCorrect: { color: '#15803D' },
-    valWrong: { color: '#DC2626' },
     reviewExplanationBox: {
       backgroundColor: '#F4F4F6',
       borderRadius: radii.md,
       padding: spacing.sm,
       marginTop: spacing.xs,
-    },
-    reviewExplanationText: {
-      fontFamily: fontFamilies.sans,
-      fontSize: fontSizes.xs,
-      color: '#4B5563',
-      lineHeight: 16,
     },
   });
 }

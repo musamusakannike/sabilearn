@@ -1,26 +1,113 @@
 import React, { useMemo } from 'react';
-import { View, StyleSheet, Text, Platform } from 'react-native';
-import Markdown from 'react-native-markdown-display';
+import { View, StyleSheet, Platform } from 'react-native';
+import Markdown, * as MarkdownDisplay from 'react-native-markdown-display';
 import { useTheme, fontFamilies, fontSizes, radii, spacing } from '@/theme';
+import LatexRenderer from '@/components/ui/LatexRenderer';
 
 interface MarkdownRendererProps {
   content: string;
   isStreaming?: boolean;
+  color?: string;
+  fontSize?: number;
+  fontWeight?: '400' | '500' | '600' | '700' | '800';
 }
 
-export default function MarkdownRenderer({ content, isStreaming }: MarkdownRendererProps) {
+function addMathSupport(markdownit: any) {
+  markdownit.inline.ruler.before('escape', 'math_inline', (state: any, silent: boolean) => {
+    const start = state.pos;
+    const source = state.src;
+    const opener = source.startsWith('\\(', start) ? '\\(' : source[start] === '$' && source[start + 1] !== '$' ? '$' : null;
+    if (!opener || (start > 0 && source[start - 1] === '\\')) return false;
+
+    const closer = opener === '\\(' ? '\\)' : '$';
+    const contentStart = start + opener.length;
+    const end = source.indexOf(closer, contentStart);
+    if (end < 0 || (opener === '$' && end === contentStart) || source.slice(contentStart, end).includes('\n')) {
+      return false;
+    }
+
+    if (!silent) {
+      const token = state.push('math_inline', '', 0);
+      token.content = source.slice(contentStart, end);
+      token.markup = opener;
+      token.level = state.level;
+    }
+    state.pos = end + closer.length;
+    return true;
+  });
+
+  markdownit.block.ruler.before('fence', 'math_block', (state: any, startLine: number, endLine: number, silent: boolean) => {
+    const start = state.bMarks[startLine] + state.tShift[startLine];
+    const firstLine = state.src.slice(start, state.eMarks[startLine]);
+    const opener = firstLine.startsWith('$$') ? '$$' : firstLine.startsWith('\\[') ? '\\[' : null;
+    if (!opener) return false;
+
+    const closer = opener === '$$' ? '$$' : '\\]';
+    const openingContent = firstLine.slice(opener.length);
+    let content = '';
+    let nextLine = startLine;
+    const sameLineEnd = openingContent.indexOf(closer);
+
+    if (sameLineEnd >= 0) {
+      content = openingContent.slice(0, sameLineEnd).trim();
+      nextLine += 1;
+    } else {
+      const lines = openingContent ? [openingContent] : [];
+      let foundEnd = false;
+      for (let line = startLine + 1; line < endLine; line += 1) {
+        const lineStart = state.bMarks[line] + state.tShift[line];
+        const lineContent = state.src.slice(lineStart, state.eMarks[line]);
+        const closeIndex = lineContent.indexOf(closer);
+        if (closeIndex >= 0) {
+          lines.push(lineContent.slice(0, closeIndex));
+          content = lines.join('\n').trim();
+          nextLine = line + 1;
+          foundEnd = true;
+          break;
+        }
+        lines.push(lineContent);
+      }
+      if (!foundEnd) return false;
+    }
+
+    if (silent) return true;
+
+    const token = state.push('math_block', 'div', 0);
+    token.block = true;
+    token.content = content;
+    token.markup = opener;
+    token.map = [startLine, nextLine];
+    state.line = nextLine;
+    return true;
+  });
+}
+
+export default function MarkdownRenderer({
+  content,
+  isStreaming,
+  color: colorOverride,
+  fontSize = fontSizes.md,
+  fontWeight,
+}: MarkdownRendererProps) {
   const { colors } = useTheme();
+  const textColor = colorOverride || colors.textPrimary;
+  const markdownit = useMemo(() => {
+    const parser = (MarkdownDisplay as any).MarkdownIt({ typographer: true });
+    addMathSupport(parser);
+    return parser;
+  }, []);
 
   const styles = useMemo(
     () => ({
       body: {
-        color: colors.textPrimary,
+        color: textColor,
         fontFamily: fontFamilies.sans,
-        fontSize: fontSizes.md,
-        lineHeight: fontSizes.md * 1.55,
+        fontSize,
+        fontWeight,
+        lineHeight: fontSize * 1.55,
       },
       heading1: {
-        color: colors.textPrimary,
+        color: textColor,
         fontFamily: fontFamilies.displaySemiBold,
         fontSize: fontSizes.xl,
         fontWeight: '800' as const,
@@ -28,7 +115,7 @@ export default function MarkdownRenderer({ content, isStreaming }: MarkdownRende
         marginBottom: spacing.xs,
       },
       heading2: {
-        color: colors.textPrimary,
+        color: textColor,
         fontFamily: fontFamilies.displaySemiBold,
         fontSize: fontSizes.lg,
         fontWeight: '700' as const,
@@ -36,7 +123,7 @@ export default function MarkdownRenderer({ content, isStreaming }: MarkdownRende
         marginBottom: spacing.xs,
       },
       heading3: {
-        color: colors.textPrimary,
+        color: textColor,
         fontFamily: fontFamilies.sansBold || fontFamilies.sansSemiBold,
         fontSize: fontSizes.base,
         fontWeight: '700' as const,
@@ -50,7 +137,7 @@ export default function MarkdownRenderer({ content, isStreaming }: MarkdownRende
       strong: {
         fontWeight: '800' as const,
         fontFamily: fontFamilies.sansBold || fontFamilies.sansSemiBold,
-        color: colors.textPrimary,
+        color: textColor,
       },
       em: {
         fontStyle: 'italic' as const,
@@ -121,12 +208,36 @@ export default function MarkdownRenderer({ content, isStreaming }: MarkdownRende
         marginVertical: spacing.md,
       },
     }),
-    [colors]
+    [colors, fontSize, fontWeight, textColor]
+  );
+
+  const rules = useMemo(
+    () => ({
+      math_inline: (node: any) => (
+        <LatexRenderer
+          key={node.key}
+          expression={node.content}
+          displayMode={false}
+          fontSize={fontSize}
+          color={textColor}
+        />
+      ),
+      math_block: (node: any) => (
+        <LatexRenderer
+          key={node.key}
+          expression={node.content}
+          displayMode
+          fontSize={fontSize}
+          color={textColor}
+        />
+      ),
+    }),
+    [fontSize, textColor]
   );
 
   return (
     <View style={localStyles.wrap}>
-      <Markdown style={styles}>
+      <Markdown style={styles} markdownit={markdownit} rules={rules}>
         {content}
       </Markdown>
       {isStreaming && (

@@ -11,6 +11,8 @@ interface LatexRendererProps {
   displayMode?: boolean;
   /** Base font size in pixels for the rendered math. Defaults to 18. */
   fontSize?: number;
+  /** Override the current theme's text color. */
+  color?: string;
 }
 
 /**
@@ -88,6 +90,7 @@ export default function LatexRenderer({
   expression,
   displayMode = true,
   fontSize = fontSizes.lg,
+  color,
 }: LatexRendererProps) {
   const { colors } = useTheme();
   const webviewRef = useRef<WebView>(null);
@@ -95,7 +98,7 @@ export default function LatexRenderer({
   const [isLoaded, setIsLoaded] = useState(false);
 
   const tex = stripDelimiters(expression);
-  const html = buildHtml(tex, displayMode, fontSize, colors.textPrimary, colors.surfaceCard);
+  const html = buildHtml(tex, displayMode, fontSize, color || colors.textPrimary, colors.surfaceCard);
 
   const onMessage = useCallback((event: WebViewMessageEvent) => {
     try {
