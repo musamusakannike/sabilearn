@@ -2,6 +2,7 @@ import { PublicQuizCourse, PublicQuizQuestion, PublicQuizTopic } from '@/types/p
 import { shuffleArray } from '@/utils/shuffleOptions';
 import { uilGet311Course } from './uil-get311';
 import { uilGet305Course } from './uil-get305';
+import { uilGet301Course } from './uil-get301';
 import { uilEnt211Course } from './uil-ent211';
 
 /**
@@ -15,8 +16,9 @@ import { uilEnt211Course } from './uil-ent211';
  */
 export const PUBLIC_QUIZ_COURSES: PublicQuizCourse[] = [
   uilEnt211Course,
-  uilGet311Course,
+  uilGet301Course,
   uilGet305Course,
+  uilGet311Course,
 ];
 
 const COURSE_MAP = new Map<string, PublicQuizCourse>(
