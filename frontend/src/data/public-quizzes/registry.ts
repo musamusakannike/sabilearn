@@ -1,6 +1,7 @@
 import { PublicQuizCourse, PublicQuizQuestion, PublicQuizTopic } from '@/types/public-quiz';
 import { shuffleArray } from '@/utils/shuffleOptions';
 import { uilGet311Course } from './uil-get311';
+import { uilGet307Course } from './uil-get307';
 import { uilGet305Course } from './uil-get305';
 import { uilGet301Course } from './uil-get301';
 import { uilEnt211Course } from './uil-ent211';
@@ -18,6 +19,7 @@ export const PUBLIC_QUIZ_COURSES: PublicQuizCourse[] = [
   uilEnt211Course,
   uilGet301Course,
   uilGet305Course,
+  uilGet307Course,
   uilGet311Course,
 ];
 
