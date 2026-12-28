@@ -32,6 +32,12 @@ export const uploadToR2 = async (
   return fileKey;
 };
 
+/** The object key behind one of our public URLs, or null for outside links. */
+export const keyFromUrl = (url: string | undefined | null): string | null => {
+  const base = R2_PUBLIC_URL.replace(/\/$/, '');
+  return base && url?.startsWith(`${base}/`) ? decodeURIComponent(url.slice(base.length + 1)) : null;
+};
+
 /**
  * Deletes an object from the Cloudflare R2 bucket.
  */

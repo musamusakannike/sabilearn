@@ -311,14 +311,16 @@ export async function streamAiExplain(
       const trimmed = line.trim();
       if (!trimmed || trimmed === 'data: [DONE]') continue;
       if (trimmed.startsWith('data: ')) {
+        let parsed: { chunk?: string; error?: string };
         try {
-          const parsed = JSON.parse(trimmed.slice(6));
-          if (parsed.chunk) {
-            accumulated += parsed.chunk;
-            onChunk(parsed.chunk);
-          }
+          parsed = JSON.parse(trimmed.slice(6));
         } catch {
-          // ignore partial JSON chunks
+          continue; // ignore partial JSON chunks
+        }
+        if (parsed.error) throw new Error(parsed.error);
+        if (parsed.chunk) {
+          accumulated += parsed.chunk;
+          onChunk(parsed.chunk);
         }
       }
     }

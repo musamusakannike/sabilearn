@@ -78,7 +78,7 @@ export default function InLessonAiTutor({
     }
   }, [displayedText, isOpen, isStreaming]);
 
-  // Request explanation from DeepSeek streaming endpoint
+  // Request explanation from the streaming endpoint
   const requestExplanation = useCallback(
     async (mode: ExplanationMode, customQuery?: string) => {
       if (abortControllerRef.current) {
@@ -305,7 +305,7 @@ export default function InLessonAiTutor({
               ) : isStreaming ? (
                 <div className="flex flex-col items-center justify-center py-10 space-y-3 text-[var(--text-muted)]">
                   <div className="size-6 border-2 border-[#FF8A00] border-t-transparent rounded-full animate-spin" />
-                  <p className="text-xs font-medium">DeepSeek tutor is formulating explanation...</p>
+                  <p className="text-xs font-medium">Writing your explanation…</p>
                 </div>
               ) : (
                 <div className="text-center py-10 text-[var(--text-muted)] text-xs">

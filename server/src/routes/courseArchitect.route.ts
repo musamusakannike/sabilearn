@@ -18,7 +18,7 @@ import {
 import { protect, optionalAuth } from '../middlewares/auth.middleware';
 import {
   requireSubscribedUser,
-  checkDailyGenerationQuota,
+  checkGenerationQuota,
 } from '../middlewares/courseQuota.middleware';
 
 const router = Router();
@@ -64,7 +64,7 @@ router.post(
   '/plan',
   protect,
   requireSubscribedUser,
-  checkDailyGenerationQuota,
+  checkGenerationQuota,
   upload.any(),
   generatePlan
 );
@@ -80,7 +80,7 @@ router.post(
   '/save',
   protect,
   requireSubscribedUser,
-  checkDailyGenerationQuota,
+  checkGenerationQuota,
   saveCourse
 );
 
@@ -88,8 +88,7 @@ router.post(
 router.post(
   '/generate-full',
   protect,
-  requireSubscribedUser,
-  checkDailyGenerationQuota,
+  checkGenerationQuota,
   upload.any(),
   generateFullCourse
 );

@@ -1,4 +1,6 @@
 import { DocumentChunk, DocumentSection } from './documentProcessor.service';
+import { completeJson } from './openrouter.service';
+import { COURSE_SHAPES, CourseShape, lessonInstructions, StudyOptions } from '../utils/studyOptions.util';
 
 export interface ChapterExerciseQuestion {
   type: "mcq" | "fill_in_blank" | "code_execution";
@@ -77,15 +79,10 @@ export interface CoursePlanWithMetadata extends CoursePlan {
   chunks: DocumentChunk[];
 }
 
-// Limits to prevent misuse
-export const MAX_CHAPTERS_ALLOWED = 5;
-export const MAX_TOPICS_PER_CHAPTER_ALLOWED = 4;
-export const MAX_TOTAL_TOPICS_ALLOWED = 20;
-
-export const SYSTEM_DOCUMENT_INDEX_PROMPT = `
+const documentIndexPrompt = ({ minChapters, maxChapters }: CourseShape) => `
 You are the SabiLearn Document Structure Architect.
 Your task is to analyze ALL chunks of the uploaded document and produce an Annotated Document Index.
-You must organize all chunks into 3 to 5 coherent, sequential, pedagogical Sections that cover 100% of the material.
+You must organize all chunks into ${minChapters} to ${maxChapters} coherent, sequential, pedagogical Sections that cover 100% of the material.
 
 CRITICAL COVERAGE RULES (STRICTLY ENFORCED):
 1. FULL COVERAGE GUARANTEE: Every single chunk index (from 0 to N-1) MUST be included in exactly one section's chunkIndices array. No chunk may be dropped, omitted, or skipped.
@@ -111,12 +108,12 @@ You MUST reply with ONLY valid JSON conforming to this schema:
 }
 `;
 
-export const SYSTEM_PLAN_PROMPT = `
+const planPrompt = (shape: CourseShape) => `
 You are the SabiLearn AI Curriculum & Course Plan Architect.
 Your job is to analyze the user's uploaded materials (text, notes, slides, images) and create a comprehensive, highly structured course outline in pure valid JSON.
 
 PEDAGOGICAL & ARCHITECTURAL RULES (STRICTLY ENFORCED):
-1. **Structure Caps**: The course outline MUST have between 3 and 5 Chapters (modules). Each chapter must have between 2 and 4 focused Topics.
+1. **Structure Caps**: The course outline MUST have between ${shape.minChapters} and ${shape.maxChapters} Chapters (modules). Each chapter must have between ${shape.minTopics} and ${shape.maxTopics} focused Topics.
 2. **Full Document Coverage & Annotated Index Mapping**:
    When an ANNOTATED DOCUMENT INDEX is provided, your chapters MUST map directly to the sections in the index.
    - Chapter 1 MUST correspond to Section 1, Chapter 2 to Section 2, Chapter 3 to Section 3, and so on.
@@ -168,7 +165,7 @@ You MUST reply with ONLY valid JSON conforming to this exact TypeScript schema:
 }
 `;
 
-export const SYSTEM_TOPIC_PROMPT = `
+const SYSTEM_TOPIC_PROMPT = `
 You are the SabiLearn Topic Content Generator.
 Your job is to write detailed, high-quality, beginner-friendly lesson content for ONE specific topic inside a SabiLearn course.
 
@@ -230,7 +227,7 @@ You MUST output ONLY valid JSON matching this schema:
 }
 `;
 
-export const SYSTEM_CAPSTONE_PROMPT = `
+const SYSTEM_CAPSTONE_PROMPT = `
 You are the SabiLearn Capstone Assessment Architect.
 Your job is to create a comprehensive Chapter Capstone Assessment consisting of 8 to 10 MEDIUM and HARD level multiple-choice questions.
 
@@ -268,136 +265,37 @@ You MUST output ONLY valid JSON matching this schema:
 }
 `;
 
+/** Text read when grouping a long document into sections: about 100,000 tokens. */
+const MAX_INDEX_CHARS = 400_000;
+
+/** Source text sent with one lesson: about 15,000 tokens. */
+const MAX_CONTEXT_CHARS = 60_000;
+
 export class CourseArchitectService {
-  private static get baseUrl(): string {
-    return process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com";
-  }
-
-  private static get apiKey(): string | undefined {
-    return process.env.DEEPSEEK_API_KEY;
-  }
-
-  private static get model(): string {
-    return process.env.DEEPSEEK_MODEL || "deepseek-v4-flash";
-  }
-
-  /**
-   * Helper to send JSON prompts to DeepSeek API with optional Multimodal Image attachments.
-   */
-  public static async callDeepSeekJson<T>(
-    systemPrompt: string,
-    userTextPrompt: string,
-    imageAttachments: string[] = [],
-    temperature = 0.4,
-  ): Promise<T> {
-    const apiKey = this.apiKey;
-
-    if (!apiKey) {
-      console.warn(
-        "DEEPSEEK_API_KEY is not set. Generating mock structured response.",
-      );
-      return this.generateMockResponse<T>(systemPrompt, userTextPrompt);
-    }
-
-    let userMessageContent: any = userTextPrompt;
-
-    if (imageAttachments && imageAttachments.length > 0) {
-      userMessageContent = [
-        {
-          type: "text",
-          text: userTextPrompt,
-        },
-        ...imageAttachments.map((imgUrl) => ({
-          type: "image_url",
-          image_url: {
-            url: imgUrl,
-          },
-        })),
-      ];
-    }
-
-    const messages = [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: userMessageContent },
-    ];
-
-    try {
-      const response = await fetch(`${this.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: this.model,
-          messages,
-          temperature,
-          response_format: { type: "json_object" },
-        }),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error(`DeepSeek API error [${response.status}]: ${errorText}`);
-        throw new Error(
-          `DeepSeek API request failed with status ${response.status}: ${errorText}`,
-        );
-      }
-
-      const jsonResponse = await response.json();
-      const rawContent = jsonResponse.choices?.[0]?.message?.content || "{}";
-
-      try {
-        return JSON.parse(rawContent) as T;
-      } catch {
-        const cleaned = rawContent
-          .replace(/```(?:json)?\n?|\n?```/g, "")
-          .trim();
-        return JSON.parse(cleaned) as T;
-      }
-    } catch (error: any) {
-      console.warn(
-        "DeepSeek call error, falling back to structured generator:",
-        error.message,
-      );
-      return this.generateMockResponse<T>(systemPrompt, userTextPrompt);
-    }
-  }
-
   /**
    * Phase 1 (Macro): Full Document Structure & Section Indexing.
-   * Generates an Annotated Document Index grouping 100% of chunks into 3 to 5 logical sections.
+   * Generates an Annotated Document Index grouping 100% of chunks into logical sections.
    */
   public static async buildAnnotatedDocumentIndex(
     chunks: DocumentChunk[],
-    subjectHint = "",
+    subjectHint: string,
+    shape: CourseShape,
   ): Promise<DocumentSection[]> {
     if (!chunks || chunks.length === 0) {
       return [];
     }
 
-    if (chunks.length === 1) {
-      return [
-        {
-          sectionId: "sec-1",
-          title: subjectHint || chunks[0].title || "Core Foundations",
-          summary: chunks[0].content.slice(0, 300),
-          keyConcepts: ["Overview", "Core Principles"],
-          chunkIndices: [0],
-        },
-      ];
-    }
-
+    const excerptLength = Math.floor(MAX_INDEX_CHARS / chunks.length);
     const chunkSummaries = chunks
       .map(
         (c) =>
-          `[Chunk ${c.index}] Title: "${c.title}" (~${c.wordCount} words)\nExcerpt: ${c.content.slice(0, 280).replace(/\s+/g, " ")}...`,
+          `[Chunk ${c.index}] Title: "${c.title}" (~${c.wordCount} words)\n${c.content.slice(0, excerptLength).replace(/\s+/g, " ")}`,
       )
       .join("\n\n");
 
     const prompt = `
 Uploaded document contains ${chunks.length} chunks covering the topic: "${subjectHint || "Academic Study"}".
-Analyze all ${chunks.length} chunks below and group them into 3 to 5 coherent, sequential course modules.
+Analyze all ${chunks.length} chunks below and group them into ${shape.minChapters} to ${shape.maxChapters} coherent, sequential course modules.
 CRITICAL: Every chunk index from 0 to ${chunks.length - 1} must be present in chunkIndices. Zero chunks may be skipped.
 
 DOCUMENT CHUNKS OVERVIEW:
@@ -405,25 +303,24 @@ ${chunkSummaries}
 `;
 
     try {
-      const response = await this.callDeepSeekJson<{ sections: DocumentSection[] }>(
-        SYSTEM_DOCUMENT_INDEX_PROMPT,
+      const response = await completeJson<{ sections: DocumentSection[] }>(
+        documentIndexPrompt(shape),
         prompt,
-        [],
-        0.2,
+        { temperature: 0.2 },
       );
 
       let sections = Array.isArray(response?.sections) ? response.sections : [];
 
       // Fallback partitioning if LLM returned malformed sections
       if (sections.length === 0) {
-        sections = this.fallbackPartitionChunks(chunks, subjectHint);
+        sections = this.fallbackPartitionChunks(chunks, subjectHint, shape);
       }
 
       // Enforce 100% Chunk Coverage Guarantee: check if any chunk was omitted
       const assignedIndices = new Set<number>();
       sections.forEach((sec, idx) => {
         sec.sectionId = sec.sectionId || `sec-${idx + 1}`;
-        sec.chunkIndices = Array.isArray(sec.chunkIndices) ? sec.chunkIndices : [];
+        sec.chunkIndices = (Array.isArray(sec.chunkIndices) ? sec.chunkIndices : []).filter((i) => chunks[i]);
         sec.chunkIndices.forEach((i) => assignedIndices.add(i));
       });
 
@@ -439,16 +336,16 @@ ${chunkSummaries}
       return sections;
     } catch (err: any) {
       console.warn("Annotated index generation error, using fallback partitioning:", err.message);
-      return this.fallbackPartitionChunks(chunks, subjectHint);
+      return this.fallbackPartitionChunks(chunks, subjectHint, shape);
     }
   }
 
   /**
-   * Deterministic fallback: partitions all chunks evenly into 3-5 sections covering 100% of material.
+   * Deterministic fallback: partitions all chunks evenly into sections covering 100% of material.
    */
-  private static fallbackPartitionChunks(chunks: DocumentChunk[], subjectHint: string): DocumentSection[] {
+  private static fallbackPartitionChunks(chunks: DocumentChunk[], subjectHint: string, shape: CourseShape): DocumentSection[] {
     const totalChunks = chunks.length;
-    const numSections = Math.min(5, Math.max(3, Math.ceil(totalChunks / 2)));
+    const numSections = Math.min(shape.maxChapters, Math.max(shape.minChapters, Math.ceil(totalChunks / 2)));
     const sections: DocumentSection[] = [];
     const chunkSize = Math.ceil(totalChunks / numSections);
 
@@ -483,26 +380,29 @@ ${chunkSummaries}
     courseTitle?: string;
     userGuidePrompt?: string;
     extractedText?: string;
-    imageAttachments?: string[];
     difficulty?: "beginner" | "intermediate" | "advanced";
     clarificationAnswers?: Record<string, any>;
     chunks?: DocumentChunk[];
+    studyOptions?: StudyOptions;
   }): Promise<CoursePlanWithMetadata> {
     const {
       courseTitle = "",
       userGuidePrompt = "",
       extractedText = "",
-      imageAttachments = [],
       difficulty = "beginner",
       clarificationAnswers,
       chunks = [],
+      studyOptions,
     } = options;
+    const shape = COURSE_SHAPES[studyOptions?.length ?? "standard"];
 
-    // Step 1: Build Phase 1 Annotated Document Index covering 100% of chunks
-    const documentIndex = await this.buildAnnotatedDocumentIndex(
-      chunks,
-      courseTitle || userGuidePrompt,
-    );
+    // Short material is planned from its full text. Only longer material needs
+    // the extra step of grouping chunks into sections first.
+    const fullText = chunks.map((c) => c.content).join("\n\n") || extractedText;
+    const isShort = fullText.length <= MAX_CONTEXT_CHARS;
+    const documentIndex = isShort
+      ? []
+      : await this.buildAnnotatedDocumentIndex(chunks, courseTitle || userGuidePrompt, shape);
 
     let userPrompt = `Please formulate a complete, highly structured course outline for SabiLearn.\n`;
 
@@ -522,12 +422,18 @@ ${chunkSummaries}
       userPrompt += `- Chapter 1 maps to Section 1 ("${documentIndex[0]?.title}"), Chapter 2 maps to Section 2, and so on.\n`;
       userPrompt += `- In each chapter output, set "sourceSectionId" (e.g. "sec-1") and "chunkIndices".\n`;
       userPrompt += `- Ensure EVERY keyConcept from each section is explicitly taught in that chapter's topics.\n\n`;
-    } else if (extractedText) {
-      userPrompt += `EXTRACTED SOURCE MATERIAL / DOCUMENT CONTENT:\n${extractedText.slice(0, 15000)}\n\n`;
-    }
+    } else if (fullText && chunks.length > 0) {
+      userPrompt += `SOURCE MATERIAL (complete):
+"""
+${fullText.slice(0, MAX_CONTEXT_CHARS)}
+"""
 
-    if (imageAttachments.length > 0) {
-      userPrompt += `NOTE: ${imageAttachments.length} normalized image(s) / handwritten notes / slides are attached for visual analysis. Extract key concepts and incorporate them.\n\n`;
+`;
+      userPrompt += `COVERAGE RULE: Before answering, list for yourself every distinct idea in the source, including the last pages. Every one must be taught in some topic and named in that topic's "subConcepts". If there are more ideas than topics, combine related ideas in one topic. Never drop one.
+`;
+      userPrompt += `Omit "sourceSectionId" and "chunkIndices".
+
+`;
     }
 
     if (clarificationAnswers && Object.keys(clarificationAnswers).length > 0) {
@@ -535,22 +441,16 @@ ${chunkSummaries}
     }
 
     userPrompt += `DIFFICULTY TARGET: ${difficulty.toUpperCase()}\n`;
-    userPrompt += `Ensure the plan has between 3 and ${MAX_CHAPTERS_ALLOWED} chapters, with 2 to ${MAX_TOPICS_PER_CHAPTER_ALLOWED} topics per chapter, milestone projects, and capstone goals.`;
+    userPrompt += `Ensure the plan has between ${shape.minChapters} and ${shape.maxChapters} chapters, with ${shape.minTopics} to ${shape.maxTopics} topics per chapter, milestone projects, and capstone goals.\n\n`;
+    if (studyOptions) userPrompt += lessonInstructions(studyOptions, chunks.length > 0);
 
-    const plan = await this.callDeepSeekJson<CoursePlan>(
-      SYSTEM_PLAN_PROMPT,
-      userPrompt,
-      imageAttachments,
-      0.4,
-    );
+    const plan = await completeJson<CoursePlan>(planPrompt(shape), userPrompt);
 
     // Normalize chapters and assign section bindings
     if (plan.chapters && Array.isArray(plan.chapters)) {
-      if (plan.chapters.length > MAX_CHAPTERS_ALLOWED) {
-        plan.chapters = plan.chapters.slice(0, MAX_CHAPTERS_ALLOWED);
+      if (plan.chapters.length > shape.maxChapters) {
+        plan.chapters = plan.chapters.slice(0, shape.maxChapters);
       }
-
-      let totalTopicsCount = 0;
 
       plan.chapters.forEach((ch, chIdx) => {
         ch.id = ch.id || `ch-${chIdx + 1}`;
@@ -564,20 +464,16 @@ ${chunkSummaries}
         if (matchingSection) {
           ch.sourceSectionId = ch.sourceSectionId || matchingSection.sectionId;
           ch.chunkIndices = ch.chunkIndices || matchingSection.chunkIndices;
+        } else if (documentIndex.length === 0) {
+          ch.sourceSectionId = undefined;
+          ch.chunkIndices = chunks.map((c) => c.index);
         }
 
         if (ch.topics && Array.isArray(ch.topics)) {
-          if (ch.topics.length > MAX_TOPICS_PER_CHAPTER_ALLOWED) {
-            ch.topics = ch.topics.slice(0, MAX_TOPICS_PER_CHAPTER_ALLOWED);
+          if (ch.topics.length > shape.maxTopics) {
+            ch.topics = ch.topics.slice(0, shape.maxTopics);
           }
 
-          if (totalTopicsCount + ch.topics.length > MAX_TOTAL_TOPICS_ALLOWED) {
-            ch.topics = ch.topics.slice(
-              0,
-              Math.max(0, MAX_TOTAL_TOPICS_ALLOWED - totalTopicsCount),
-            );
-          }
-          totalTopicsCount += ch.topics.length;
 
           ch.topics.forEach((t, tIdx) => {
             t.id = t.id || `t-${chIdx + 1}-${tIdx + 1}`;
@@ -596,6 +492,28 @@ ${chunkSummaries}
       documentIndex,
       chunks,
     };
+  }
+
+  /**
+   * Keeps the chunks that match the topic best when a chapter is too long to
+   * send whole, in their original order.
+   */
+  private static fitChunks(chunks: DocumentChunk[], topicTerms: string[]): DocumentChunk[] {
+    const terms = [...new Set(topicTerms.join(" ").toLowerCase().split(/\W+/).filter((t) => t.length > 3))];
+    const ranked = chunks
+      .map((chunk) => {
+        const lower = chunk.content.toLowerCase();
+        return { chunk, score: terms.filter((term) => lower.includes(term)).length };
+      })
+      .sort((a, b) => b.score - a.score);
+    const kept: DocumentChunk[] = [];
+    let size = 0;
+    for (const { chunk } of ranked) {
+      if (kept.length > 0 && size + chunk.content.length > MAX_CONTEXT_CHARS) continue;
+      kept.push(chunk);
+      size += chunk.content.length;
+    }
+    return kept.sort((a, b) => a.index - b.index);
   }
 
   /**
@@ -663,12 +581,14 @@ ${chunkSummaries}
         }
       }
 
-      const selectedChunks = chunks.filter((c) => targetChunkIndices.includes(c.index));
-      if (selectedChunks.length > 0) {
-        const assembledText = selectedChunks
+      const selected = this.fitChunks(
+        chunks.filter((c) => targetChunkIndices.includes(c.index)),
+        [topicTitle, ...subConcepts],
+      );
+      if (selected.length > 0) {
+        return selected
           .map((c) => `--- SECTION CONTEXT: ${c.title} (Chunk ${c.index + 1} of ${chunks.length}) ---\n${c.content}`)
           .join("\n\n");
-        return assembledText.slice(0, 18000);
       }
     }
 
@@ -755,6 +675,7 @@ ${chunkSummaries}
     sourceChunkIndices?: number[];
     chapterIndex?: number;
     topicIndex?: number;
+    studyOptions?: StudyOptions;
   }): Promise<GeneratedTopicData> {
     const {
       courseTitle,
@@ -809,14 +730,11 @@ CRITICAL RULES:
 7. EVERY single sub-concept text block MUST conclude with:
    "Remember: [Simple summary takeaway rule repeating the core concept]"
 8. In-lesson quizzes must test the immediate preceding concept, have 1 correct answer, and an explanation starting with "Remember: ...". Quantitative questions may use inline $...$ LaTeX.
+
+${options.studyOptions ? lessonInstructions(options.studyOptions, sourceSection !== "") : ""}
 `;
 
-    const topicData = await this.callDeepSeekJson<GeneratedTopicData>(
-      SYSTEM_TOPIC_PROMPT,
-      userPrompt,
-      [],
-      0.3,
-    );
+    const topicData = await completeJson<GeneratedTopicData>(SYSTEM_TOPIC_PROMPT, userPrompt, { temperature: 0.3 });
 
     topicData.order = order;
     topicData.xp = 50;
@@ -847,6 +765,7 @@ CRITICAL RULES:
     difficulty?: string;
     category?: string;
     sourceContext?: string;
+    studyOptions?: StudyOptions;
   }): Promise<ChapterExercise> {
     const {
       courseTitle,
@@ -864,7 +783,7 @@ CRITICAL RULES:
         ? `
 SOURCE MATERIAL / REFERENCE NOTES:
 """
-${sourceContext.slice(0, 15000)}
+${sourceContext.slice(0, MAX_CONTEXT_CHARS)}
 """
 `
         : "";
@@ -886,296 +805,12 @@ CRITICAL RULES:
 2. Ground questions and scenarios in the source material context if provided.
 3. DO NOT ask simple definition questions.
 4. Every question must have 4 options, 1 correctAnswer, xp: 20, and a detailed pedagogical explanation. If a formula appears in the question, the explanation should show the key step in LaTeX too.
+
+${options.studyOptions ? lessonInstructions(options.studyOptions, sourceSection !== "") : ""}
 `;
 
-    const exercise = await this.callDeepSeekJson<ChapterExercise>(
-      SYSTEM_CAPSTONE_PROMPT,
-      userPrompt,
-      [],
-      0.3,
-    );
+    const exercise = await completeJson<ChapterExercise>(SYSTEM_CAPSTONE_PROMPT, userPrompt, { temperature: 0.3 });
 
     return exercise;
-  }
-
-  /**
-   * Complete end-to-end course generation in one pass.
-   */
-  public static async generateFullCourse(options: {
-    courseTitle?: string;
-    userGuidePrompt?: string;
-    extractedText?: string;
-    imageAttachments?: string[];
-    difficulty?: "beginner" | "intermediate" | "advanced";
-    chunks?: DocumentChunk[];
-    onProgress?: (progressText: string) => void;
-  }): Promise<{ plan: CoursePlanWithMetadata; generatedChapters: GeneratedChapterData[] }> {
-    const { onProgress } = options;
-
-    onProgress?.("Generating Course Outline & Curriculum Plan...");
-    const planResult = await this.generatePlan(options);
-
-    const chapterPromises = planResult.chapters.map(async (ch, chIdx) => {
-      onProgress?.(
-        `Generating Chapter ${chIdx + 1}: "${ch.title}" (${ch.topics.length} topics)...`,
-      );
-
-      const topicPromises = ch.topics.map((t, tIdx) =>
-        this.generateTopicContent({
-          courseTitle: planResult.title,
-          chapterTitle: ch.title,
-          topicTitle: t.title,
-          topicDescription: t.description,
-          subConcepts: t.subConcepts,
-          hasCodingTask: t.hasCodingTask,
-          practiceTaskSummary: t.practiceTaskSummary,
-          order: tIdx,
-          difficulty: planResult.difficulty,
-          category: planResult.category,
-          sourceContext: options.extractedText,
-          chunks: planResult.chunks,
-          documentIndex: planResult.documentIndex,
-          sectionId: ch.sourceSectionId,
-          sourceChunkIndices: ch.chunkIndices,
-          chapterIndex: chIdx,
-          topicIndex: tIdx,
-        }),
-      );
-
-      const capstonePromise = this.generateCapstoneAssessment({
-        courseTitle: planResult.title,
-        chapterTitle: ch.title,
-        chapterDescription: ch.description,
-        capstoneGoal: ch.capstoneGoal,
-        topics: ch.topics,
-        difficulty: planResult.capstoneDifficulty || "medium",
-        category: planResult.category,
-        sourceContext: options.extractedText,
-      });
-
-      const [generatedTopics, capstoneExercise] = await Promise.all([
-        Promise.all(topicPromises),
-        capstonePromise,
-      ]);
-
-      return {
-        ...ch,
-        exercise: capstoneExercise,
-        topics: generatedTopics,
-      };
-    });
-
-    const generatedChapters = await Promise.all(chapterPromises);
-
-    return {
-      plan: planResult,
-      generatedChapters,
-    };
-  }
-
-  /**
-   * Deterministic mock generator for environments without DEEPSEEK_API_KEY.
-   */
-  private static generateMockResponse<T>(
-    systemPrompt: string,
-    userTextPrompt: string,
-  ): T {
-    if (systemPrompt.includes("Document Structure Architect")) {
-      const mockSections = {
-        sections: [
-          {
-            sectionId: "sec-1",
-            title: "Foundations & Mental Models",
-            summary: "Core principles and introductory terminology.",
-            keyConcepts: ["Definitions", "Architecture", "Syntax"],
-            chunkIndices: [0],
-          },
-          {
-            sectionId: "sec-2",
-            title: "Practical Workflows & Implementation",
-            summary: "Hands-on execution and fundamental techniques.",
-            keyConcepts: ["Variables", "Operations", "Functions"],
-            chunkIndices: [1],
-          },
-        ],
-      };
-      return mockSections as unknown as T;
-    }
-
-    if (systemPrompt.includes("Curriculum & Course Plan")) {
-      const mockPlan: CoursePlan = {
-        title: userTextPrompt.includes("Git")
-          ? "Practical Git & GitHub Fundamentals"
-          : "Complete Mastery Course",
-        description: "A fast, beginner-friendly curriculum.",
-        longDescription:
-          "Master core principles with relatable everyday analogies and practical quizzes.",
-        category: "Programming",
-        difficulty: "beginner",
-        whatYouWillLearn: [
-          "Core mental models",
-          "Working with data",
-          "Conditional logic",
-          "Real-world application",
-        ],
-        prerequisites: ["Curiosity to learn"],
-        targetProjects: ["Hands-on Capstone Demonstration"],
-        quizFrequency: "high",
-        capstoneDifficulty: "medium",
-        chapters: [
-          {
-            id: "ch-1",
-            title: "Foundations & Mental Models",
-            description: "Build a rock-solid mental framework.",
-            order: 0,
-            sourceSectionId: "sec-1",
-            chunkIndices: [0],
-            capstoneGoal: "Evaluate core concepts and terminology.",
-            topics: [
-              {
-                id: "t-1-1",
-                title: "Introduction & Core Mental Models",
-                description:
-                  "Overview of key concepts and practical analogies.",
-                order: 0,
-                subConcepts: [
-                  "Core definition",
-                  "Analogy & real-world mapping",
-                ],
-                hasCodingTask: true,
-                practiceTaskSummary: "Run your first interactive example",
-              },
-              {
-                id: "t-1-2",
-                title: "Working with Data & Variables",
-                description:
-                  "Storing, retrieving, and manipulating essential information.",
-                order: 1,
-                subConcepts: [
-                  "Declaring values",
-                  "Data types & transformations",
-                ],
-                hasCodingTask: true,
-                practiceTaskSummary:
-                  "Create variables and perform basic operations",
-              },
-            ],
-          },
-          {
-            id: "ch-2",
-            title: "Control Flow & Logic",
-            description:
-              "Directing execution pathways and handling different conditions.",
-            order: 1,
-            sourceSectionId: "sec-2",
-            chunkIndices: [1],
-            capstoneGoal:
-              "Evaluate problem solving with conditional logic and loops.",
-            topics: [
-              {
-                id: "t-2-1",
-                title: "Conditional Branching",
-                description: "Making smart decisions in code.",
-                order: 0,
-                subConcepts: ["If-else statements", "Comparison operators"],
-                hasCodingTask: true,
-                practiceTaskSummary: "Write logic to handle user choices",
-              },
-              {
-                id: "t-2-2",
-                title: "Iterative Loops & Sequences",
-                description: "Automating repetitive actions effectively.",
-                order: 1,
-                subConcepts: [
-                  "For and While loops",
-                  "Iterating over collections",
-                ],
-                hasCodingTask: true,
-                practiceTaskSummary: "Process arrays and repeat operations",
-              },
-            ],
-          },
-        ],
-      };
-      return mockPlan as unknown as T;
-    }
-
-    if (systemPrompt.includes("Topic Content Generator")) {
-      const mockTopic: GeneratedTopicData = {
-        title: "Core Concept Mastery",
-        description:
-          "Understand the fundamental ideas with clear analogies and examples.",
-        order: 0,
-        subConcepts: ["Core definition", "Working with storage"],
-        xp: 50,
-        contents: [
-          {
-            type: "group",
-            content: "Core Introduction",
-            blocks: [
-              {
-                type: "text",
-                content:
-                  "Welcome to this lesson! Let us explore how this concept works in everyday life.\n\nImagine you have an organized storage box where every item has a specific labeled compartment.\n\nRemember: Keeping your data cleanly labeled prevents mistakes and makes your code reliable.",
-              },
-              {
-                type: "code",
-                content:
-                  '// Example declaration\nconst box = "tools";\nconsole.log("Storage item:", box);',
-                language: "javascript",
-              },
-            ],
-          },
-          {
-            type: "quiz",
-            content: "Concept Check-In",
-            quiz: {
-              question:
-                "Why is it important to clearly structure your variables and data?",
-              options: [
-                {
-                  text: "It prevents errors and makes logic easy to understand",
-                  isCorrect: true,
-                },
-                { text: "It disables error checking", isCorrect: false },
-                { text: "It forces synchronous blocking", isCorrect: false },
-              ],
-              explanation:
-                "Remember: Keeping your data cleanly labeled prevents mistakes and makes your code reliable.",
-            },
-          },
-        ],
-      };
-      return mockTopic as unknown as T;
-    }
-
-    if (systemPrompt.includes("Capstone Assessment")) {
-      const mockCapstone: ChapterExercise = {
-        title: "Chapter Capstone Assessment",
-        instructions:
-          "Test your mastery of chapter concepts with scenario-based questions.",
-        questions: [
-          {
-            type: "mcq",
-            question:
-              "Consider a scenario where a variable is referenced outside its declaration scope. What happens?",
-            options: [
-              "A ReferenceError is thrown because the variable is not in scope",
-              "The value defaults to null silently",
-              "The program crashes the whole browser",
-              "It automatically becomes a global variable",
-            ],
-            correctAnswer:
-              "A ReferenceError is thrown because the variable is not in scope",
-            explanation:
-              "Variables declared inside block scopes cannot be accessed outside of them, resulting in a ReferenceError.",
-            xp: 20,
-          },
-        ],
-      };
-      return mockCapstone as unknown as T;
-    }
-
-    return {} as T;
   }
 }

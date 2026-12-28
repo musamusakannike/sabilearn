@@ -20,6 +20,15 @@ export const errorHandler = (
     console.error(err.stack);
   }
 
+  // A streaming reply has already started: report the failure in the stream.
+  if (res.headersSent) {
+    if (String(res.getHeader('Content-Type')).includes('text/event-stream')) {
+      res.write(`data: ${JSON.stringify({ error: message })}\n\n`);
+    }
+    res.end();
+    return;
+  }
+
   res.status(statusCode).json({
     success: false,
     message,

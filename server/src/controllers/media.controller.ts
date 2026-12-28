@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { uploadToR2 } from '../utils/r2.util';
+import { compressDisplayImage } from '../utils/imageCompress.util';
 
 interface MulterRequest extends AuthenticatedRequest {
   file?: Express.Multer.File;
@@ -17,8 +18,14 @@ export const uploadMedia = async (req: MulterRequest, res: Response, next: NextF
     }
 
     const kind = req.file.mimetype.startsWith('video/') ? 'videos' : 'images';
-    const fileKey = `topics/${kind}/${Date.now()}-${sanitizeFileName(req.file.originalname)}`;
-    const url = await uploadToR2(req.file.buffer, fileKey, req.file.mimetype);
+    const media =
+      kind === 'images'
+        ? await compressDisplayImage(req.file.buffer, req.file.mimetype, 1600)
+        : { buffer: req.file.buffer, mimetype: req.file.mimetype, extension: '' };
+    const name = sanitizeFileName(req.file.originalname);
+    const fileName = media.mimetype === req.file.mimetype ? name : `${name.replace(/\.[^.]+$/, '')}.${media.extension}`;
+    const fileKey = `topics/${kind}/${Date.now()}-${fileName}`;
+    const url = await uploadToR2(media.buffer, fileKey, media.mimetype);
 
     res.status(201).json({
       success: true,
@@ -26,8 +33,8 @@ export const uploadMedia = async (req: MulterRequest, res: Response, next: NextF
         url,
         key: fileKey,
         type: kind === 'videos' ? 'video' : 'image',
-        mimeType: req.file.mimetype,
-        size: req.file.size,
+        mimeType: media.mimetype,
+        size: media.buffer.length,
       },
     });
   } catch (error) {

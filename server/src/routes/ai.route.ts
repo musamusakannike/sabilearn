@@ -15,7 +15,7 @@ import {
 import { protect } from '../middlewares/auth.middleware';
 import { requireCourseAccess, resolveCourseIdFromParam, resolveCourseIdFromTopicParam } from '../middlewares/access.middleware';
 import multer from 'multer';
-import { requireSubscribedUser, checkDailyGenerationQuota } from '../middlewares/courseQuota.middleware';
+import { checkGenerationQuota } from '../middlewares/courseQuota.middleware';
 import {
   validateSummarize,
   validateGenerateQuiz,
@@ -58,8 +58,7 @@ router.post('/summarize', validateSummarize, summarize);
 router.post('/generate-quiz', validateGenerateQuiz, generateQuiz);
 router.post(
   '/generate-quiz/materials',
-  requireSubscribedUser,
-  checkDailyGenerationQuota,
+  checkGenerationQuota,
   quizUpload.any(),
   generateQuizFromMaterials
 );

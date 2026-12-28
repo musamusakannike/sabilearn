@@ -3,7 +3,10 @@ import { AuthenticatedRequest } from '../middlewares/auth.middleware';
 import User from '../models/user.model';
 import Subscription from '../models/subscription.model';
 import UserProgress from '../models/userProgress.model';
-import { uploadToR2 } from '../utils/r2.util';
+import { deleteFromR2, keyFromUrl, uploadToR2 } from '../utils/r2.util';
+import { compressDisplayImage } from '../utils/imageCompress.util';
+import Course from '../models/course.model';
+import { deleteAllSources } from '../services/studySource.service';
 
 interface MulterRequest extends AuthenticatedRequest {
   file?: Express.Multer.File;
@@ -71,6 +74,22 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response, ne
   }
 };
 
+/** Deletes the picture a user just replaced, after updating courses that show it. */
+async function replaceStoredAvatar(userId: unknown, previous: string | undefined, current: string): Promise<void> {
+  const key = keyFromUrl(previous);
+  if (!key?.startsWith(`avatars/${userId}-`)) return;
+  try {
+    await Course.updateMany(
+      { 'authors.avatar': previous },
+      { $set: { 'authors.$[author].avatar': current } },
+      { arrayFilters: [{ 'author.avatar': previous }] }
+    );
+    await deleteFromR2(key);
+  } catch (error) {
+    console.warn('Old avatar not deleted:', (error as Error).message);
+  }
+}
+
 export const uploadAvatar = async (req: MulterRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     if (!req.file) {
@@ -78,14 +97,17 @@ export const uploadAvatar = async (req: MulterRequest, res: Response, next: Next
       return;
     }
 
-    const fileKey = `avatars/${req.user!._id}-${Date.now()}-${req.file.originalname}`;
-    const avatarUrl = await uploadToR2(req.file.buffer, fileKey, req.file.mimetype);
+    const image = await compressDisplayImage(req.file.buffer, req.file.mimetype, 512);
+    const fileKey = `avatars/${req.user!._id}-${Date.now()}.${image.extension}`;
+    const avatarUrl = await uploadToR2(image.buffer, fileKey, image.mimetype);
+    const previousAvatar = req.user!.avatar;
 
     const user = await User.findByIdAndUpdate(
       req.user!._id,
       { avatar: avatarUrl },
       { new: true }
     );
+    await replaceStoredAvatar(req.user!._id, previousAvatar, avatarUrl);
 
     res.status(200).json({ success: true, data: { avatar: avatarUrl, user } });
   } catch (error) {
@@ -231,6 +253,7 @@ export const updateUserRole = async (req: Request, res: Response, next: NextFunc
 export const deleteUser = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const user = await User.findByIdAndDelete(req.params.id);
+    if (user) await deleteAllSources(user._id);
 
     if (!user) {
       res.status(404).json({ success: false, message: 'User not found.' });
@@ -327,6 +350,7 @@ export const deleteMyAccount = async (req: AuthenticatedRequest, res: Response, 
   try {
     const userId = req.user!._id;
     await User.findByIdAndDelete(userId);
+    await deleteAllSources(userId);
     res.status(200).json({ success: true, message: 'Account deleted successfully.' });
   } catch (error) {
     next(error);

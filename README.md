@@ -39,7 +39,7 @@ Built with **React Native 0.86**, **Expo SDK 57**, and **Expo Router** with a pr
   - Interactive multiple-choice quizzes (MCQs) with instant answer explanations
   - Interactive flip flashcards with "known" / "review again" tracking
   - Chapter-level assessments and exercises
-- **AI Study Assistant (DeepSeek)**:
+- **AI Study Assistant (OpenRouter)**:
   - **Text Summarizer**: Condense lengthy lecture notes or concepts
   - **AI Quiz Generator**: Generate custom quizzes from any topic or study note
   - **AI Flashcard Generator**: Produce flashcard decks from user prompts
@@ -94,7 +94,8 @@ Built with **Express 5**, **Node.js**, **TypeScript**, and **MongoDB (Mongoose)*
   - `/mcqs` & `/flashcards`: Interactive study content querying and submission endpoints
   - `/progress`: Granular user analytics, session logging, topic completion, and resumption state
   - `/leaderboard`: Aggregated XP leaderboards across multiple time intervals
-  - `/ai`: DeepSeek API integration with prompt engineering for summaries, quizzes, flashcards, and Q&A (with generation history)
+  - `/ai`: OpenRouter integration with prompt engineering for summaries, quizzes, flashcards, and Q&A (with generation history)
+  - `/ai/study`: courses and quizzes from uploaded notes (PDF, Word, PowerPoint, text, photos; typed or handwritten). Free accounts get 2 a month from up to 20 pages; subscribers get 5 a day from up to 300 typed or 150 scanned pages
   - `/payments`: Paystack checkout & recurring subscriptions, Paystack raw-body webhook signature verification, and RevenueCat mobile IAP webhook sync
   - `/notifications`: In-app notification center and Expo push token registration
   - `/media`: Cloudflare R2 / AWS S3 presigned asset uploads (with local disk fallback)
@@ -102,6 +103,7 @@ Built with **Express 5**, **Node.js**, **TypeScript**, and **MongoDB (Mongoose)*
   - `/app-review`: Remote feature flag engine for Apple/Google app store review compliance
   - `/admin`: Administrative analytics, content management, and user auditing
 - **Automated Background Jobs (`node-cron`)**:
+  - Nightly storage cleanup: deletes uploaded study files after 7 days (the text read from them is kept)
   - Timezone-aware daily study reminders (dispatched via Expo push)
   - Streak lapse cleanup and streak preservation alerts
   - Scheduled broadcast notification delivery
@@ -115,7 +117,7 @@ Built with **Express 5**, **Node.js**, **TypeScript**, and **MongoDB (Mongoose)*
 | **Mobile** | React Native 0.86, Expo SDK 57, Expo Router, TypeScript, Tabler Icons, Reanimated, RevenueCat |
 | **Frontend** | Next.js 16 (App Router), React 19, Tailwind CSS v4, Framer Motion, GSAP, Lenis, Recharts, Zustand |
 | **Backend** | Express 5, Node.js, TypeScript, Mongoose 9 / MongoDB 7, Firebase Admin |
-| **AI Integration** | DeepSeek API (`deepseek-chat`) |
+| **AI Integration** | OpenRouter (DeepSeek Flash, with Gemini Flash Lite for handwriting and as fallback) |
 | **Payments** | Paystack (Web & Mobile Redirects) + RevenueCat (iOS & Android In-App Purchases) |
 | **Storage & Media**| Cloudflare R2 (S3-compatible API) with fallback storage |
 | **Push & Emails**  | Expo Server SDK, Resend, Nodemailer (SMTP fallback) |
@@ -127,7 +129,7 @@ Built with **Express 5**, **Node.js**, **TypeScript**, and **MongoDB (Mongoose)*
 ### Prerequisites
 - Node.js 18+ & [pnpm](https://pnpm.io/installation) (or npm)
 - MongoDB instance (local or Atlas)
-- DeepSeek API key
+- OpenRouter API key
 - Firebase Service Account (for Firebase Auth)
 - Paystack & RevenueCat credentials (for billing)
 
@@ -138,7 +140,7 @@ Built with **Express 5**, **Node.js**, **TypeScript**, and **MongoDB (Mongoose)*
 ```bash
 cd server
 cp .env.example .env
-# Configure MONGODB_URI, JWT_SECRET, DEEPSEEK_API_KEY, PAYSTACK_SECRET_KEY, etc.
+# Configure MONGODB_URI, JWT_SECRET, OPENROUTER_API_KEY, PAYSTACK_SECRET_KEY, etc.
 npm install
 npm run dev
 ```

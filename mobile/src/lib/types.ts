@@ -357,6 +357,8 @@ export interface AiQuizQuestion {
   question: string;
   options: Array<{ text: string; isCorrect: boolean }>;
   explanation: string;
+  /** Page of the student's notes this came from. */
+  page?: number;
 }
 
 export interface AiFlashcard {

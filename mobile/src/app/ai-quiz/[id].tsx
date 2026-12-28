@@ -5,13 +5,13 @@ import {
   StyleSheet,
   ScrollView,
   Pressable,
-  ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import {
   IconArrowLeft,
-  IconBrain,
+  IconClock,
   IconCheck,
   IconX,
   IconRotateClockwise,
@@ -22,6 +22,7 @@ import {
 import { aiApi, progressApi } from '@/lib/api';
 import RichMathText from '@/components/ui/RichMathText';
 import { AiHistoryItem, AiQuizQuestion } from '@/lib/types';
+import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
@@ -44,6 +45,12 @@ export default function MobileAIQuizAttemptScreen() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [isSubmitted, setIsSubmitted] = useState(false);
+  // Timed quizzes begin when the student says so.
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [timeRanOut, setTimeRanOut] = useState(false);
+  const timeLimitMinutes = Number(quizItem?.metadata?.timeLimitMinutes) || 0;
+  const instantFeedback = quizItem?.metadata?.feedback === 'instant';
   const startedAt = useRef(Date.now());
 
   const s = makeStyles(colors);
@@ -91,7 +98,7 @@ export default function MobileAIQuizAttemptScreen() {
   }, [fetchQuiz]);
 
   const handleSelectOption = (questionIdx: number, optionIdx: number) => {
-    if (isSubmitted) return;
+    if (isSubmitted || (instantFeedback && selectedAnswers[questionIdx] !== undefined)) return;
     haptics.selection();
     setSelectedAnswers((prev) => ({
       ...prev,
@@ -128,7 +135,7 @@ export default function MobileAIQuizAttemptScreen() {
     };
   };
 
-  const handleSubmit = () => {
+  const finish = () => {
     haptics.success();
     setIsSubmitted(true);
 
@@ -147,10 +154,46 @@ export default function MobileAIQuizAttemptScreen() {
     }
   };
 
+  const handleSubmit = () => {
+    const missing = questions.length - Object.keys(selectedAnswers).length;
+    if (!missing) return finish();
+    Alert.alert('Finish now?', `${missing} question${missing === 1 ? ' is' : 's are'} not answered.`, [
+      { text: 'Keep going', style: 'cancel' },
+      { text: 'Finish', onPress: finish },
+    ]);
+  };
+
+  const start = () => {
+    startedAt.current = Date.now();
+    setSecondsLeft(timeLimitMinutes * 60);
+    setDeadline(Date.now() + timeLimitMinutes * 60_000);
+  };
+
+  // The clock follows real time, so leaving the app does not pause it.
+  const onTimeUp = useRef(finish);
+  useEffect(() => {
+    onTimeUp.current = finish;
+  });
+  useEffect(() => {
+    if (!deadline || isSubmitted) return;
+    const timer = setInterval(() => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left === 0) {
+        clearInterval(timer);
+        setTimeRanOut(true);
+        onTimeUp.current();
+      }
+    }, 500);
+    return () => clearInterval(timer);
+  }, [deadline, isSubmitted]);
+
   const handleRetake = () => {
     haptics.light();
     setSelectedAnswers({});
     setIsSubmitted(false);
+    setTimeRanOut(false);
+    setDeadline(null);
     setCurrentIndex(0);
     startedAt.current = Date.now();
   };
@@ -171,7 +214,7 @@ export default function MobileAIQuizAttemptScreen() {
         <View style={s.errorWrap}>
           <Text style={s.errorMsg}>{error || 'Could not load quiz.'}</Text>
           <Pressable onPress={() => router.back()} style={s.retryBtn}>
-            <Text style={s.retryBtnText}>Back to Quiz Hub</Text>
+            <Text style={s.retryBtnText}>All quizzes</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -181,7 +224,8 @@ export default function MobileAIQuizAttemptScreen() {
   const scoreInfo = calculateScore();
   const currentQuestion = questions[currentIndex];
   const answeredCount = Object.keys(selectedAnswers).length;
-  const isAllAnswered = answeredCount === questions.length;
+  const chosenOption = selectedAnswers[currentIndex];
+  const revealed = instantFeedback && chosenOption !== undefined;
   const progressPercent = ((currentIndex + 1) / questions.length) * 100;
 
   return (
@@ -204,11 +248,26 @@ export default function MobileAIQuizAttemptScreen() {
           <Text style={s.pageTitle} numberOfLines={1}>
             {quizItem.title || 'AI Quiz'}
           </Text>
-          <Text style={s.pageSubtitle}>Topic: {quizItem.prompt || 'Custom'}</Text>
+          <Text style={s.pageSubtitle}>{questions.length} questions</Text>
         </View>
+        {deadline && !isSubmitted ? (
+          <View accessibilityRole="timer" style={[s.clock, secondsLeft <= 60 && s.clockLow]}>
+            <IconClock size={16} color={secondsLeft <= 60 ? colors.danger : '#5B4FE8'} />
+            <Text style={[s.clockText, secondsLeft <= 60 && { color: colors.danger }]}>
+              {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
-      {!isSubmitted ? (
+      {!isSubmitted && timeLimitMinutes > 0 && !deadline ? (
+        <View style={s.startWrap}>
+          <IconClock size={44} color="#5B4FE8" />
+          <Text style={s.resultsTitle}>{questions.length} questions in {timeLimitMinutes} minutes</Text>
+          <Text style={s.startHint}>The clock starts when you do. We will mark what you have when time ends.</Text>
+          <Button variant="ai" size="lg" fullWidth onPress={start}>Start</Button>
+        </View>
+      ) : !isSubmitted ? (
         <View style={{ flex: 1 }}>
           <ScrollView style={s.scroll} contentContainerStyle={s.content}>
             {/* Progress Header */}
@@ -232,14 +291,20 @@ export default function MobileAIQuizAttemptScreen() {
               {/* Options */}
               <View style={s.optionsList}>
                 {currentQuestion.options.map((opt, oIdx) => {
-                  const isSelected = selectedAnswers[currentIndex] === oIdx;
+                  const isSelected = chosenOption === oIdx;
+                  const isRight = revealed && opt.isCorrect;
+                  const isWrong = revealed && isSelected && !opt.isCorrect;
                   const label = String.fromCharCode(65 + oIdx);
 
                   return (
                     <Pressable
                       key={oIdx}
                       onPress={() => handleSelectOption(currentIndex, oIdx)}
-                      style={[s.optionCard, isSelected && s.optionCardSelected]}
+                      disabled={revealed}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: isSelected, disabled: revealed }}
+                      accessibilityHint={isRight ? 'Correct answer' : isWrong ? 'Wrong answer' : undefined}
+                      style={[s.optionCard, isSelected && s.optionCardSelected, isRight && s.reviewOptCorrect, isWrong && s.reviewOptIncorrect]}
                     >
                       <View style={[s.optionBadge, isSelected && s.optionBadgeSelected]}>
                         <Text style={[s.optionBadgeText, isSelected && s.optionBadgeTextSelected]}>
@@ -247,12 +312,21 @@ export default function MobileAIQuizAttemptScreen() {
                         </Text>
                       </View>
                       <View style={{ flex: 1 }}>
-                        <RichMathText text={opt.text} style={[s.optionText, isSelected && s.optionTextSelected]} color={colors.textPrimary} fontSize={fontSizes.sm} />
+                        <RichMathText text={opt.text} style={[s.optionText, isSelected && s.optionTextSelected]} color={colors.textPrimary} fontSize={fontSizes.base} />
                       </View>
+                      {isRight ? <IconCheck size={20} color={colors.success} /> : null}
+                      {isWrong ? <IconX size={20} color={colors.danger} /> : null}
                     </Pressable>
                   );
                 })}
               </View>
+              {revealed ? (
+                <View accessibilityLiveRegion="polite" style={[s.explanationBox, { marginTop: spacing.lg }]}>
+                  <Text style={s.explanationHeading}>{currentQuestion.options[chosenOption]?.isCorrect ? 'Correct' : 'Not quite'}</Text>
+                  <RichMathText text={currentQuestion.explanation} style={s.explanationText} color={colors.textPrimary} fontSize={fontSizes.sm} />
+                  {currentQuestion.page ? <Text style={s.pageSubtitle}>From page {currentQuestion.page} of your notes</Text> : null}
+                </View>
+              ) : null}
             </Card>
           </ScrollView>
 
@@ -275,10 +349,9 @@ export default function MobileAIQuizAttemptScreen() {
             ) : (
               <Pressable
                 onPress={handleSubmit}
-                disabled={!isAllAnswered}
-                style={[s.primaryBtn, !isAllAnswered && s.primaryBtnDisabled]}
+                style={s.primaryBtn}
               >
-                <Text style={s.primaryBtnText}>Submit Quiz</Text>
+                <Text style={s.primaryBtnText}>Finish quiz</Text>
                 <IconCheck size={18} color="#FFFFFF" />
               </Pressable>
             )}
@@ -292,7 +365,7 @@ export default function MobileAIQuizAttemptScreen() {
             <View style={s.awardIconWrap}>
               <IconAward size={32} color="#F2A900" />
             </View>
-            <Text style={s.resultsTitle}>Quiz Finished!</Text>
+            <Text style={s.resultsTitle}>{timeRanOut ? 'Time is up' : 'Quiz finished'}</Text>
             <Text style={s.resultsScoreText}>
               Your score: <Text style={s.boldText}>{scoreInfo.correctCount}</Text> /{' '}
               <Text style={s.boldText}>{scoreInfo.total}</Text> ({scoreInfo.percentage}%)
@@ -301,16 +374,16 @@ export default function MobileAIQuizAttemptScreen() {
             <View style={s.resultsBtnRow}>
               <Pressable onPress={handleRetake} style={s.retakeBtn}>
                 <IconRotateClockwise size={16} color={colors.textPrimary} />
-                <Text style={s.retakeBtnText}>Retake Quiz</Text>
+                <Text style={s.retakeBtnText}>Try again</Text>
               </Pressable>
               <Pressable onPress={() => router.back()} style={s.doneBtn}>
-                <Text style={s.doneBtnText}>Back to Quiz Hub</Text>
+                <Text style={s.doneBtnText}>All quizzes</Text>
               </Pressable>
             </View>
           </View>
 
           {/* Detailed Explanations */}
-          <Text style={s.explanationsHeading}>Answer Breakdown & Explanations</Text>
+          <Text style={s.explanationsHeading}>Answers explained</Text>
 
           {questions.map((q, qIdx) => {
             const selectedOptIdx = selectedAnswers[qIdx];
@@ -324,11 +397,11 @@ export default function MobileAIQuizAttemptScreen() {
                   {isCorrect ? (
                     <Badge variant="beginner">Correct</Badge>
                   ) : (
-                    <Badge variant="advanced">Incorrect</Badge>
+                    <Badge variant="advanced">{selectedOptIdx === undefined ? 'Not answered' : 'Incorrect'}</Badge>
                   )}
                 </View>
 
-                <Text style={s.reviewQText}>{q.question}</Text>
+                <RichMathText text={q.question} style={s.reviewQText} color={colors.textPrimary} fontSize={fontSizes.base} />
 
                 <View style={s.reviewOptionsList}>
                   {q.options.map((opt, oIdx) => {
@@ -341,7 +414,9 @@ export default function MobileAIQuizAttemptScreen() {
 
                     return (
                       <View key={oIdx} style={cardStyle}>
-                        <Text style={s.reviewOptText}>{String.fromCharCode(65 + oIdx)}. {opt.text}</Text>
+                        <View style={{ flex: 1 }}>
+                          <RichMathText text={`${String.fromCharCode(65 + oIdx)}. ${opt.text}`} style={s.reviewOptText} color={colors.textPrimary} fontSize={fontSizes.sm} />
+                        </View>
                         {isOptionCorrect && <IconCheck size={16} color={colors.success} />}
                         {isOptionSelected && !isOptionCorrect && <IconX size={16} color={colors.danger} />}
                       </View>
@@ -351,8 +426,8 @@ export default function MobileAIQuizAttemptScreen() {
 
                 {q.explanation && (
                   <View style={s.explanationBox}>
-                    <Text style={s.explanationHeading}>💡 Explanation:</Text>
-                    <Text style={s.explanationText}>{q.explanation}</Text>
+                    <Text style={s.explanationHeading}>Explanation{q.page ? ` (page ${q.page} of your notes)` : ''}</Text>
+                    <RichMathText text={q.explanation} style={s.explanationText} color={colors.textPrimary} fontSize={fontSizes.sm} />
                   </View>
                 )}
               </Card>
@@ -456,7 +531,11 @@ function makeStyles(c: any) {
       paddingVertical: spacing.md,
       borderRadius: radii.md,
     },
-    primaryBtnDisabled: { opacity: 0.5 },
+    clock: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, minHeight: 36, borderRadius: radii.full, backgroundColor: 'rgba(91,79,232,0.1)' },
+    clockLow: { backgroundColor: 'rgba(229,72,77,0.1)' },
+    clockText: { fontSize: fontSizes.sm, fontFamily: fontFamilies.sansBold, color: '#5B4FE8', fontVariant: ['tabular-nums'] },
+    startWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
+    startHint: { fontSize: fontSizes.sm, lineHeight: 21, fontFamily: fontFamilies.sans, color: c.textSecondary, textAlign: 'center', marginBottom: spacing.md },
     primaryBtnText: { fontSize: fontSizes.sm, fontFamily: fontFamilies.sansSemiBold, color: '#FFFFFF' },
     resultsCard: {
       backgroundColor: c.surface,
@@ -525,6 +604,6 @@ function makeStyles(c: any) {
       gap: spacing.xs,
     },
     explanationHeading: { fontSize: fontSizes.xs, fontFamily: fontFamilies.sansBold, color: '#5B4FE8' },
-    explanationText: { fontSize: fontSizes.xs, fontFamily: fontFamilies.sans, color: c.textPrimary, lineHeight: 18 },
+    explanationText: { fontSize: fontSizes.sm, fontFamily: fontFamilies.sans, color: c.textPrimary, lineHeight: 21 },
   });
 }

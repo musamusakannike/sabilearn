@@ -1,6 +1,9 @@
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
-import { DeepSeekService } from '../services/deepseek.service';
+import { StudyAiService } from '../services/studyAi.service';
+import { generateQuiz as generateQuizQuestions } from '../services/quizGenerator.service';
+import { getStudyPlan, quotaMessage, reserveGeneration } from '../middlewares/courseQuota.middleware';
+import { parseStudyOptions } from '../utils/studyOptions.util';
 import { DocumentProcessorService } from '../services/documentProcessor.service';
 import AiHistory from '../models/aiHistory.model';
 import Course from '../models/course.model';
@@ -41,7 +44,7 @@ export const summarize = async (
       setupSSEHeaders(res);
       let accumulated = '';
 
-      await DeepSeekService.summarize(text, (chunk) => {
+      await StudyAiService.summarize(text, (chunk) => {
         accumulated += chunk;
         res.write(`data: ${JSON.stringify({ chunk })}\n\n`);
       });
@@ -64,7 +67,7 @@ export const summarize = async (
       res.write('data: [DONE]\n\n');
       res.end();
     } else {
-      const result = await DeepSeekService.summarize(text);
+      const result = await StudyAiService.summarize(text);
       const history = await AiHistory.create({
         user: userId,
         type: 'summarize',
@@ -105,7 +108,7 @@ export const generateQuiz = async (
     if (stream) {
       setupSSEHeaders(res);
 
-      const questions = await DeepSeekService.generateQuiz(topic, count, (chunk) => {
+      const questions = await StudyAiService.generateQuiz(topic, count, (chunk) => {
         res.write(`data: ${JSON.stringify({ chunk })}\n\n`);
       });
 
@@ -128,7 +131,7 @@ export const generateQuiz = async (
       res.write('data: [DONE]\n\n');
       res.end();
     } else {
-      const questions = await DeepSeekService.generateQuiz(topic, count);
+      const questions = await StudyAiService.generateQuiz(topic, count);
       const history = await AiHistory.create({
         user: userId,
         type: 'quiz',
@@ -190,35 +193,41 @@ export const generateQuizFromMaterials = async (
       return;
     }
 
-    let processed;
-    try {
-      processed = await DocumentProcessorService.processUploads(files, topic);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not read the uploaded files.';
-      res.status(400).json({ success: false, message });
+    const { plan, isSubscribed } = await getStudyPlan(req.user!);
+    const { job } = await reserveGeneration(req.user!, 'quiz', { title: topic.slice(0, 160), status: 'running' });
+    if (!job) {
+      res.status(429).json({ success: false, message: quotaMessage(plan) });
       return;
     }
 
-    const questions = await DeepSeekService.generateQuizFromMaterials({
-      topic,
-      extractedText: processed.extractedText,
-      imageAttachments: processed.imageAttachments,
-      count,
-    });
+    let history;
+    try {
+      const processed = await DocumentProcessorService.processUploads(
+        files,
+        '',
+        isSubscribed ? undefined : { maxPages: plan.maxPages, maxScannedPages: plan.maxScannedPages }
+      );
+      const questions = await generateQuizQuestions({
+        topic,
+        pages: processed.chunks.map((chunk) => ({ number: chunk.index + 1, text: chunk.content })),
+        options: parseStudyOptions({ questionCount: count, strictness: 'balanced' }),
+      });
+      questions.forEach((question) => delete question.page);
 
-    const label = topic || files[0]?.originalname || 'your materials';
-    const history = await AiHistory.create({
-      user: req.user!._id,
-      type: 'quiz',
-      title: `Quiz: ${label}`.slice(0, 180),
-      prompt: topic || label,
-      metadata: {
-        count,
-        countsTowardQuota: true,
-        fileSummaries: processed.fileSummaries,
-      },
-      result: questions,
-    });
+      const label = topic || files[0]?.originalname || 'your materials';
+      history = await AiHistory.create({
+        user: req.user!._id,
+        type: 'quiz',
+        title: `Quiz: ${label}`.slice(0, 180),
+        prompt: topic || label,
+        metadata: { count: questions.length, fileSummaries: processed.fileSummaries },
+        result: questions,
+      });
+      await job.updateOne({ status: 'completed', progress: 100, resultId: history._id });
+    } catch (error) {
+      await job.updateOne({ status: 'failed', error: (error as Error).message });
+      throw error;
+    }
 
     res.status(200).json({
       success: true,
@@ -226,7 +235,7 @@ export const generateQuizFromMaterials = async (
         historyId: history._id,
         type: history.type,
         prompt: history.prompt,
-        result: questions,
+        result: history.result,
         createdAt: history.createdAt,
       },
     });
@@ -251,7 +260,7 @@ export const generateFlashcards = async (
     if (stream) {
       setupSSEHeaders(res);
 
-      const flashcards = await DeepSeekService.generateFlashcards(topic, count, (chunk) => {
+      const flashcards = await StudyAiService.generateFlashcards(topic, count, (chunk) => {
         res.write(`data: ${JSON.stringify({ chunk })}\n\n`);
       });
 
@@ -274,7 +283,7 @@ export const generateFlashcards = async (
       res.write('data: [DONE]\n\n');
       res.end();
     } else {
-      const flashcards = await DeepSeekService.generateFlashcards(topic, count);
+      const flashcards = await StudyAiService.generateFlashcards(topic, count);
       const history = await AiHistory.create({
         user: userId,
         type: 'flashcards',
@@ -317,7 +326,7 @@ export const qa = async (
       setupSSEHeaders(res);
       let accumulated = '';
 
-      await DeepSeekService.askQA(question, context, (chunk) => {
+      await StudyAiService.askQA(question, context, (chunk) => {
         accumulated += chunk;
         res.write(`data: ${JSON.stringify({ chunk })}\n\n`);
       });
@@ -341,7 +350,7 @@ export const qa = async (
       res.write('data: [DONE]\n\n');
       res.end();
     } else {
-      const result = await DeepSeekService.askQA(question, context);
+      const result = await StudyAiService.askQA(question, context);
       const history = await AiHistory.create({
         user: userId,
         type: 'qa',
@@ -392,7 +401,7 @@ export const explainLesson = async (
       setupSSEHeaders(res);
       let accumulated = '';
 
-      await DeepSeekService.explainLessonStep(
+      await StudyAiService.explainLessonStep(
         { mode, topicTitle, stepTitle, stepContent, question },
         (chunk) => {
           accumulated += chunk;
@@ -419,7 +428,7 @@ export const explainLesson = async (
       res.write('data: [DONE]\n\n');
       res.end();
     } else {
-      const result = await DeepSeekService.explainLessonStep({
+      const result = await StudyAiService.explainLessonStep({
         mode,
         topicTitle,
         stepTitle,
@@ -479,7 +488,7 @@ export const generateCourseQuiz = async (
     if (stream) {
       setupSSEHeaders(res);
 
-      const questions = await DeepSeekService.generateQuizForContext(
+      const questions = await StudyAiService.generateQuizForContext(
         'course',
         course.title,
         contextDescription,
@@ -509,7 +518,7 @@ export const generateCourseQuiz = async (
       res.write('data: [DONE]\n\n');
       res.end();
     } else {
-      const questions = await DeepSeekService.generateQuizForContext(
+      const questions = await StudyAiService.generateQuizForContext(
         'course',
         course.title,
         contextDescription,
@@ -572,7 +581,7 @@ export const generateTopicQuiz = async (
     if (stream) {
       setupSSEHeaders(res);
 
-      const questions = await DeepSeekService.generateQuizForContext(
+      const questions = await StudyAiService.generateQuizForContext(
         'topic',
         topic.title,
         contextDescription,
@@ -608,7 +617,7 @@ export const generateTopicQuiz = async (
       res.write('data: [DONE]\n\n');
       res.end();
     } else {
-      const questions = await DeepSeekService.generateQuizForContext(
+      const questions = await StudyAiService.generateQuizForContext(
         'topic',
         topic.title,
         contextDescription,

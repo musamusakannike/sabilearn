@@ -17,8 +17,8 @@
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "SabiLearn uses your camera to let you take a new profile photo.",
-        "NSPhotoLibraryUsageDescription": "SabiLearn uses your photo library to let you choose a profile photo."
+        "NSCameraUsageDescription": "SabiLearn uses your camera to take photos of your notes, so it can make courses and quizzes from them, and to take a profile photo.",
+        "NSPhotoLibraryUsageDescription": "SabiLearn uses your photo library to let you choose photos of your notes and a profile photo."
       }
     },
     "android": {

@@ -17,6 +17,7 @@ import {
   runNextTopicEmails,
   runResumeCourseEmails,
 } from '../services/engagementEmail.service';
+import { runStorageCleanup } from './storageCleanup';
 import { daysBetweenKeys, localDayKey, localHour, localMinute, startOfLocalDay } from '../utils/time.util';
 
 /**
@@ -197,6 +198,11 @@ export async function runLapsedStreakCleanup(): Promise<number> {
 type Job = { name: string; expression: string; run: () => Promise<number | void> };
 
 const JOBS: Job[] = [
+  {
+    name: 'storage-cleanup',
+    expression: '15 2 * * *', // 02:15 UTC daily
+    run: () => runStorageCleanup(),
+  },
   {
     name: 'scheduled-dispatch',
     expression: '*/5 * * * *', // every 5 minutes

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import Course, { ICourse, ICourseAuthor } from '../models/course.model';
 import Category from '../models/category.model';
@@ -7,11 +8,17 @@ import Flashcard from '../models/flashcard.model';
 import MCQ from '../models/mcq.model';
 import UserProgress from '../models/userProgress.model';
 import { uploadToR2 } from '../utils/r2.util';
+import { compressDisplayImage } from '../utils/imageCompress.util';
 import { broadcastCoursePublished } from '../services/notification.service';
 import { generateUniqueCourseSlug } from '../utils/courseSlug.util';
 
 interface MulterRequest extends Request {
   file?: Express.Multer.File;
+}
+
+async function uploadBanner(file: Express.Multer.File): Promise<string> {
+  const image = await compressDisplayImage(file.buffer, file.mimetype, 1600);
+  return uploadToR2(image.buffer, `courses/${Date.now()}-${crypto.randomUUID()}.${image.extension}`, image.mimetype);
 }
 
 export const getCourses = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -252,8 +259,7 @@ export const createCourse = async (req: MulterRequest, res: Response, next: Next
 
     let bannerUrl = typeof banner === 'string' ? banner : '';
     if (req.file) {
-      const fileKey = `courses/${Date.now()}-${req.file.originalname.replace(/\s+/g, '-')}`;
-      bannerUrl = await uploadToR2(req.file.buffer, fileKey, req.file.mimetype);
+      bannerUrl = await uploadBanner(req.file);
     }
 
     const parsedAuthors = parseJsonOrArray<ICourseAuthor>(authors);
@@ -359,8 +365,7 @@ export const updateCourse = async (req: MulterRequest, res: Response, next: Next
     }
 
     if (req.file) {
-      const fileKey = `courses/${Date.now()}-${req.file.originalname.replace(/\s+/g, '-')}`;
-      updates.banner = await uploadToR2(req.file.buffer, fileKey, req.file.mimetype);
+      updates.banner = await uploadBanner(req.file);
     }
 
     // Captured before the write so we can tell a genuine publish from a no-op

@@ -464,8 +464,8 @@ export default function DashboardHome() {
                 Quiz Generator
               </h3>
               <p className="text-xs text-stone-600 mt-1 leading-relaxed">
-                Generate quick multiple-choice assessments from any topic or
-                lesson.
+                Practise with questions made from your own notes, handwritten or
+                typed.
               </p>
             </div>
             <div className="mt-4 pt-3 border-t border-purple-100 flex items-center justify-between text-xs font-bold text-purple-700">
@@ -495,8 +495,8 @@ export default function DashboardHome() {
                 Generate Course
               </h3>
               <p className="text-xs text-stone-600 mt-1 leading-relaxed">
-                Turn rough notes or a one-line prompt into a complete structured
-                curriculum.
+                Turn your notes, slides or photos into lessons you can read and
+                practise from.
               </p>
             </div>
             <div className="mt-4 pt-3 border-t border-purple-100 flex items-center justify-between text-xs font-bold text-purple-700">

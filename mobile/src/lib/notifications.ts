@@ -189,6 +189,10 @@ export function mapActionUrlToMobileRoute(url?: string | null): string {
   const courseMatch = url.match(/^\/dashboard\/courses\/([^/?#]+)/);
   if (courseMatch) return `/course/${courseMatch[1]}`;
 
+  const quizMatch = url.match(/^\/dashboard\/ai\/quiz\/([^/?#]+)/);
+  if (quizMatch) return `/ai-quiz/${quizMatch[1]}`;
+  if (url.startsWith('/dashboard/ai/quiz')) return '/ai-quiz';
+
   if (url.startsWith('/dashboard/courses')) return '/(tabs)/courses';
   if (url.startsWith('/dashboard/progress')) return '/(tabs)';
   if (url.startsWith('/dashboard/notifications')) return '/notifications';

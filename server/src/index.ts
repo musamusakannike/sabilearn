@@ -23,6 +23,7 @@ import paymentRoutes from './routes/payment.route';
 import blogRoutes from './routes/blog.route';
 import aiRoutes from './routes/ai.route';
 import courseArchitectRoutes, { aiCoursesRouter } from './routes/courseArchitect.route';
+import studyRoutes from './routes/study.route';
 import chapterRoutes from './routes/chapter.route';
 import leaderboardRoutes from './routes/leaderboard.route';
 import appReviewRoutes from './routes/appReview.route';
@@ -30,6 +31,8 @@ import playgroundRoutes from './routes/playground.route';
 import courseRequestRoutes from './routes/courseRequest.route';
 import { errorHandler } from './middlewares/error.middleware';
 import { startScheduler } from './jobs/scheduler';
+import { resumeInterruptedReads } from './services/studySource.service';
+import { failInterruptedJobs } from './services/studyGeneration.service';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -80,6 +83,7 @@ app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/search', searchRoutes);
 app.use('/api/v1/media', mediaRoutes);
 app.use('/api/v1/blog', blogRoutes);
+app.use('/api/v1/ai/study', studyRoutes);
 app.use('/api/v1/ai', aiRoutes);
 app.use('/api/v1/ai/course-architect', courseArchitectRoutes);
 app.use('/api/v1/ai/courses', aiCoursesRouter);
@@ -100,4 +104,6 @@ app.listen(PORT, () => {
   console.log(`Server is running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
   // Started after listen so a scheduler fault can never block the port binding.
   startScheduler();
+  resumeInterruptedReads().catch((error) => console.error('Could not resume uploads:', error));
+  failInterruptedJobs().catch((error) => console.error('Could not close interrupted jobs:', error));
 });

@@ -5,7 +5,7 @@ import Topic from '../models/topic.model';
 import UserProgress from '../models/userProgress.model';
 import XpLog from '../models/xpLog.model';
 import Course from '../models/course.model';
-import { CourseArchitectService } from '../services/courseArchitect.service';
+import { ensureChapterTest } from '../services/courseBuilder.service';
 
 interface AuthRequest extends Request {
   user?: {
@@ -186,36 +186,10 @@ export const getChapterAssessment = async (req: Request, res: Response, next: Ne
       return;
     }
 
-    // If assessment already exists, return it
-    if (chapter.exercise && chapter.exercise.questions && chapter.exercise.questions.length > 0) {
-      res.status(200).json({ success: true, data: chapter.exercise });
-      return;
-    }
-
-    // Generate on-demand if AI-generated or has capstoneGoal
-    const course = await Course.findById(chapter.course).select('title difficulty isAiGenerated');
-    const topics = await Topic.find({ chapter: chapter._id }).select('title description');
-
-    if (course && (course.isAiGenerated || chapter.capstoneGoal)) {
-      try {
-        const generatedExercise = await CourseArchitectService.generateCapstoneAssessment({
-          courseTitle: course.title || 'Course',
-          chapterTitle: chapter.title,
-          chapterDescription: chapter.description || '',
-          capstoneGoal: chapter.capstoneGoal || 'Evaluate mastery of chapter topics',
-          topics: topics.map((t) => ({ title: t.title, description: t.description })),
-          difficulty: chapter.capstoneDifficulty || 'medium',
-        });
-
-        if (generatedExercise && generatedExercise.questions?.length > 0) {
-          chapter.exercise = generatedExercise;
-          await chapter.save();
-          res.status(200).json({ success: true, data: chapter.exercise });
-          return;
-        }
-      } catch (genErr: any) {
-        console.error(`On-demand capstone generation error for chapter [${chapter._id}]:`, genErr.message);
-      }
+    try {
+      await ensureChapterTest(chapter);
+    } catch (error) {
+      console.error(`Chapter test not written for [${chapter._id}]:`, (error as Error).message);
     }
 
     res.status(200).json({ success: true, data: chapter.exercise || { title: '', instructions: '', questions: [] } });

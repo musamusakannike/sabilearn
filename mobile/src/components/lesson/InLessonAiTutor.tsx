@@ -364,7 +364,7 @@ export default function InLessonAiTutor({
                 <View style={styles.loadingContainer}>
                   <ActivityIndicator size="small" color="#FF8A00" />
                   <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-                    DeepSeek tutor is formulating explanation...
+                    Writing your explanation…
                   </Text>
                 </View>
               ) : (

@@ -5,7 +5,7 @@ import Course from '../models/course.model';
 import Flashcard from '../models/flashcard.model';
 import MCQ from '../models/mcq.model';
 import UserProgress from '../models/userProgress.model';
-import { CourseArchitectService } from '../services/courseArchitect.service';
+import { ensureTopicContent } from '../services/courseBuilder.service';
 
 export const reorderTopics = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -58,43 +58,11 @@ export const getTopicById = async (req: Request, res: Response, next: NextFuncti
     // Lazy / On-Demand Content Generation:
     // If the topic was created via the fast course architect (empty contents),
     // generate its full pedagogical contents on first view and cache it to the database.
-    if (!topic.contents || topic.contents.length === 0) {
-      try {
-        const courseDoc = await Course.findById(topic.course).select(
-          'title difficulty category isAiGenerated sourceContext documentIndex sourceChunks'
-        );
-        const chapterDoc = topic.chapter ? await Chapter.findById(topic.chapter).select('title order') : null;
-
-        if (courseDoc && (courseDoc.isAiGenerated || (topic.subConcepts && topic.subConcepts.length > 0))) {
-          const generatedTopicData = await CourseArchitectService.generateTopicContent({
-            courseTitle: courseDoc.title || 'Course',
-            chapterTitle: chapterDoc?.title || 'Chapter',
-            topicTitle: topic.title,
-            topicDescription: topic.description || '',
-            subConcepts: topic.subConcepts || [],
-            hasCodingTask: topic.hasCodingTask,
-            practiceTaskSummary: topic.practiceTaskSummary,
-            order: topic.order || 0,
-            difficulty: courseDoc.difficulty || 'beginner',
-            category: courseDoc.category || '',
-            sourceContext: courseDoc.sourceContext || '',
-            chunks: (courseDoc as any).sourceChunks || [],
-            documentIndex: (courseDoc as any).documentIndex || [],
-            sectionId: topic.sectionId,
-            sourceChunkIndices: topic.sourceChunkIndices,
-            chapterIndex: chapterDoc?.order || 0,
-            topicIndex: topic.order || 0,
-          });
-
-          if (generatedTopicData?.contents && generatedTopicData.contents.length > 0) {
-            topic.contents = generatedTopicData.contents as any;
-            topic.isGenerated = true;
-            topic.xp = topic.xp || 50;
-            await topic.save();
-          }
-        }
-      } catch (genErr: any) {
-        console.error(`On-demand topic generation error for topic [${topic._id}]:`, genErr.message);
+    if (!topic.contents?.length && (await ensureTopicContent(topic))) {
+      const written = await Topic.findById(topic._id).select('contents isGenerated');
+      if (written) {
+        topic.contents = written.contents;
+        topic.isGenerated = written.isGenerated;
       }
     }
 

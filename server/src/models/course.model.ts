@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
+import type { StudyOptions } from '../utils/studyOptions.util';
 
 export interface ICourseAuthor {
   name: string;
@@ -56,6 +57,8 @@ export interface ICourse extends Document {
   documentIndex?: any[];
   /** Sanitized structural chunks for targeted Phase 2 micro-grounding */
   sourceChunks?: any[];
+  /** The student's choices, applied to lessons that are written later. */
+  studyOptions?: StudyOptions;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -184,17 +187,27 @@ const CourseSchema: Schema = new Schema<ICourse>(
       type: String,
       default: '',
     },
+    // The student's own notes. Never returned unless a query asks for them, so
+    // sharing a course does not share the upload behind it.
     sourceContext: {
       type: String,
       default: '',
+      select: false,
     },
     documentIndex: {
       type: [Schema.Types.Mixed],
       default: undefined,
+      select: false,
     },
     sourceChunks: {
       type: [Schema.Types.Mixed],
       default: undefined,
+      select: false,
+    },
+    studyOptions: {
+      type: Schema.Types.Mixed,
+      default: undefined,
+      select: false,
     },
   },
   {

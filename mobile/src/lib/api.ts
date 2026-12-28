@@ -280,19 +280,24 @@ export function streamAiExplainMobile(
 
       let lastIndex = 0;
       let fullText = '';
+      let pendingLine = '';
+      let streamError = '';
 
       xhr.onprogress = () => {
         if (isCancelled) return;
         const newText = xhr.responseText.slice(lastIndex);
         lastIndex = xhr.responseText.length;
 
-        const lines = newText.split('\n');
+        // An event can be split across two progress updates.
+        const lines = (pendingLine + newText).split('\n');
+        pendingLine = lines.pop() ?? '';
         for (const line of lines) {
           const trimmed = line.trim();
           if (!trimmed || trimmed === 'data: [DONE]') continue;
           if (trimmed.startsWith('data: ')) {
             try {
               const parsed = JSON.parse(trimmed.slice(6));
+              if (parsed.error) streamError = parsed.error;
               if (parsed.chunk) {
                 fullText += parsed.chunk;
                 onChunk(parsed.chunk);
@@ -306,7 +311,9 @@ export function streamAiExplainMobile(
 
       xhr.onload = () => {
         if (isCancelled) return;
-        if (xhr.status >= 200 && xhr.status < 300) {
+        if (streamError) {
+          if (onError) onError(new Error(streamError));
+        } else if (xhr.status >= 200 && xhr.status < 300) {
           if (onDone) onDone(fullText);
         } else {
           try {

@@ -18,7 +18,7 @@
     "db:cleanup-courses": "tsx src/utils/cleanupLegacyCourses.util.ts",
     "db:cleanup-markdown": "tsx src/utils/cleanupLatestCoursesMarkdown.util.ts",
     "export:offline": "tsx src/utils/exportOfflineCourses.ts",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --import tsx --test src/__tests__/*.test.ts"
   },
   "keywords": [],
   "author": "",
@@ -35,6 +35,7 @@
     "firebase-admin": "^14.1.0",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
+    "jszip": "^3.10.2",
     "mammoth": "^1.12.3",
     "mongodb": "~7.5",
     "mongoose": "^9.7.4",
@@ -44,6 +45,7 @@
     "nodemailer": "^9.0.3",
     "pdf-lib": "^1.17.1",
     "pdf-parse": "^2.4.5",
+    "pdfjs-dist": "^5.4.296",
     "resend": "^6.18.0",
     "sharp": "^0.35.4"
   },
