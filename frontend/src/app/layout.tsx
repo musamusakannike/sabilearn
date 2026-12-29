@@ -5,7 +5,7 @@ import "../styles/redesign.css";
 import "katex/dist/katex.min.css";
 import { Toaster } from "sonner";
 import { Analytics } from "@vercel/analytics/next";
-import { TrackProvider } from "@/context/TrackContext";
+import SessionLoader from "@/components/auth/SessionLoader";
 
 // Redesigned screens (see DESIGN_RULES.md).
 // Only "latin" is preloaded. The naira sign is in latin-ext, which the browser fetches when a page shows a price.
@@ -153,9 +153,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${bricolage.variable} ${instrument.variable} ${spaceGrotesk.variable} ${jakarta.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-        <TrackProvider>
-          {children}
-        </TrackProvider>
+        <SessionLoader />
+        {children}
         <Toaster position="top-right" richColors closeButton />
         <Analytics />
       </body>

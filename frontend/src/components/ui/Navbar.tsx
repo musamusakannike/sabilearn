@@ -4,7 +4,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
-import TrackSwitcher from '@/components/navigation/TrackSwitcher';
 import Wordmark from '@/components/ui/Wordmark';
 
 export interface NavLink {
@@ -30,7 +29,6 @@ export default function Navbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
-  const isHome = pathname === '/';
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -98,12 +96,6 @@ export default function Navbar({
           ))}
         </nav>
 
-        {!isHome && (
-          <div className="hidden lg:block">
-            <TrackSwitcher size="sm" />
-          </div>
-        )}
-
         <div className="ml-auto flex items-center gap-1 sm:gap-4">
           <Link prefetch={false} href="/auth/login" className="hidden min-h-11 items-center px-2 font-semibold text-(--ink-900) hover:underline sm:inline-flex">
             Log in
@@ -146,11 +138,6 @@ export default function Navbar({
               </li>
             ))}
           </ul>
-          {!isHome && (
-            <div className="mt-5">
-              <TrackSwitcher size="sm" />
-            </div>
-          )}
         </nav>
       )}
     </header>

@@ -11,6 +11,9 @@ interface AuthState {
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** False until the saved session has been read. The server cannot read it, so the first render must not depend on it. */
+  hydrated: boolean;
+  hydrate: () => void;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   register: (data: { firstName: string; lastName: string; email: string; password: string; level: string }) => Promise<{ success: boolean; error?: string }>;
   loginWithGoogle: () => Promise<{ success: boolean; error?: string }>;
@@ -22,9 +25,23 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
-  token: typeof window !== 'undefined' ? localStorage.getItem('sabilearn_token') : null,
-  isAuthenticated: typeof window !== 'undefined' ? !!localStorage.getItem('sabilearn_token') : false,
+  token: null,
+  isAuthenticated: false,
   isLoading: false,
+  hydrated: false,
+
+  hydrate: () => {
+    if (get().hydrated) return;
+    let token: string | null = null;
+    let user: User | null = null;
+    try {
+      token = localStorage.getItem('sabilearn_token');
+      user = token ? JSON.parse(localStorage.getItem('sabilearn_user') || 'null') : null;
+    } catch {
+      // Storage blocked or a damaged copy: fetchMe loads the account again.
+    }
+    set({ token, user, isAuthenticated: Boolean(token), hydrated: true });
+  },
 
   login: async (email, password) => {
     try {
@@ -88,13 +105,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ isLoading: false });
       return;
     }
-    set({ isLoading: true });
+    // With a saved copy on screen, refresh quietly instead of blanking the page.
+    set({ isLoading: !get().user });
     try {
       const res = await authApi.me();
       const user = res.data.user;
       localStorage.setItem('sabilearn_user', JSON.stringify(user));
       set({ user, isAuthenticated: true, isLoading: false });
-    } catch {
+    } catch (error) {
+      // Only a rejected session logs the student out. A dropped connection must not.
+      if ((error as { response?: { status?: number } }).response?.status !== 401) {
+        set({ isLoading: false });
+        return;
+      }
       localStorage.removeItem('sabilearn_token');
       localStorage.removeItem('sabilearn_user');
       set({ user: null, token: null, isAuthenticated: false, isLoading: false });

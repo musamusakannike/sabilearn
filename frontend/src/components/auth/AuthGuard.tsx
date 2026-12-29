@@ -4,40 +4,28 @@ import React, { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/auth.store';
 import { withRedirect } from '@/lib/redirect';
-import LoadingSpinner from '@/components/ui/LoadingSpinner';
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { isAuthenticated, isLoading, fetchMe, token } = useAuthStore();
-
-  useEffect(() => {
-    if (token && !isAuthenticated) {
-      fetchMe();
-    }
-  }, [token, isAuthenticated, fetchMe]);
-
+  const { isAuthenticated, isLoading, hydrated } = useAuthStore();
   const wasSignedIn = useRef(false);
 
   useEffect(() => {
     if (isAuthenticated) wasSignedIn.current = true;
-    if (!isLoading && !isAuthenticated && !token) {
+    if (hydrated && !isLoading && !isAuthenticated) {
       // Bring visitors back to the page they asked for, but not someone who just logged out.
       const wanted = wasSignedIn.current ? null : window.location.pathname + window.location.search;
       router.replace(withRedirect('/auth/login', wanted));
     }
-  }, [isLoading, isAuthenticated, token, router]);
+  }, [hydrated, isLoading, isAuthenticated, router]);
 
-  if (isLoading || (!isAuthenticated && token)) {
+  if (!hydrated || isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--surface-page)]">
-        <LoadingSpinner size="lg" />
+      <div role="status" className="grid min-h-dvh place-items-center bg-(--surface-page) font-text text-(--ink-700)">
+        Opening SabiLearn
       </div>
     );
   }
 
-  if (!isAuthenticated) {
-    return null;
-  }
-
-  return <>{children}</>;
+  return isAuthenticated ? <>{children}</> : null;
 }
