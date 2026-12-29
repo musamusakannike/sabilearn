@@ -100,7 +100,7 @@ export default function DashboardHome() {
               <h2 id="others-title" className="font-headline text-2xl sm:text-3xl font-bold tracking-tight text-(--ink-900)">
                 Also in progress
               </h2>
-              <div className="mt-3 border-t lg:grid lg:grid-cols-2 lg:gap-x-12">
+              <div className={`mt-3 border-t ${others.length > 1 ? 'lg:grid lg:grid-cols-2 lg:gap-x-12' : ''}`}>
                 {others.map((item) => (
                   <CourseRow
                     key={item._id}

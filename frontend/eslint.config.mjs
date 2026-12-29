@@ -3,8 +3,8 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import tailwind from "eslint-plugin-tailwindcss";
 
-// Sparkle icons are banned by ../DESIGN_RULES.md. Screens not yet redesigned
-// still use them, so they warn everywhere and fail in redesigned folders.
+// Sparkle icons are banned by ../DESIGN_RULES.md. Admin is not redesigned yet
+// and still uses them, so there they only warn.
 const noSparkles = (severity) => ({
   "no-restricted-imports": [
     severity,
@@ -41,16 +41,10 @@ const eslintConfig = defineConfig([
       "tailwindcss/enforces-shorthand": "warn",
     },
   },
-  { rules: noSparkles("warn") },
+  { rules: noSparkles("error") },
   {
-    files: [
-      "src/app/page.tsx",
-      "src/components/landing/**",
-      "src/components/navigation/**",
-      "src/components/ui/Navbar.tsx",
-      "src/components/ui/Footer.tsx",
-    ],
-    rules: noSparkles("error"),
+    files: ["src/app/dashboard/admin/**", "src/components/admin/**"],
+    rules: noSparkles("warn"),
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([

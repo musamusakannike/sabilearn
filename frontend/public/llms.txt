@@ -1,10 +1,13 @@
 # SabiLearn
 
-> SabiLearn (https://sabilearn.online) is a premier Nigerian EdTech platform offering practical tech courses, interactive coding exercises, checkpoint quizzes, and AI-powered study tools (Lecture Summarizer, Quiz Generator, Flashcards Generator, Q&A Study Assistant).
+> SabiLearn (https://sabilearn.online) is a Nigerian learning platform with university and tech courses, coding exercises, ready-made practice quizzes, and tools that turn your own notes into quizzes, short courses and summaries.
 
 ## Key Public Pages
 
-- [Home](https://sabilearn.online/): Overview of SabiLearn's course catalog, AI study suite, interactive lessons, and pricing.
+- [Home](https://sabilearn.online/): What SabiLearn does, and pricing.
+- [Courses](https://sabilearn.online/courses): Every published course, with its chapters and price.
+- [Practice quizzes](https://sabilearn.online/public-quizzes): Exam-style questions with explanations. No account needed.
+- [Request a course](https://sabilearn.online/request-course): Ask for a course that is missing.
 - [Blog](https://sabilearn.online/blog): Practical study guides, learning science, exam techniques, and technology tutorials.
 - [Terms of Service](https://sabilearn.online/terms): Service terms, course access policies, and AI usage rules.
 - [Privacy Policy](https://sabilearn.online/privacy): Data privacy, collection policies, and learner safety.
@@ -18,10 +21,12 @@
 
 ## AI Study Tools Capabilities
 
-- **Lecture Summarizer**: Extracts core concepts, key formulas, and exam takeaways from long lecture notes and documents.
-- **AI Quiz Generator**: Generates customized multiple-choice practice quizzes with explanations from notes or topics.
-- **Flashcards Generator**: Creates spaced repetition flashcards for rapid revision.
-- **Q&A AI Tutor**: Interactive step-by-step homework and study assistant.
+- **Quiz from your notes**: Makes a multiple-choice quiz with explanations from notes, slides or photos.
+- **Course from your notes**: Turns notes into chapters, lessons and tests.
+- **Summarise**: Gives the main points of pasted text.
+- **Ask**: Answers a study question, using your notes if you add them.
+- **Lesson tutor**: Answers questions about the lesson you are reading.
+- Summarise and Ask share a daily limit: 10 uses on Free, 50 on All-access.
 
 ## Developer & Company Information
 

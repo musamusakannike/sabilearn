@@ -13,6 +13,16 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        // The separate flashcard and question pages were removed.
+        source: "/dashboard/courses/:id/topics/:topicId/:page(flashcards|mcq)",
+        destination: "/dashboard/courses/:id/topics/:topicId/learn",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {
