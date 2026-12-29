@@ -2,9 +2,13 @@
 
 import { create } from 'zustand';
 import api, { authApi, userApi } from '@/lib/api';
-import { auth, googleProvider } from '@/lib/firebase';
-import { signInWithPopup } from 'firebase/auth';
 import { User, IUserSettings } from '@/lib/types';
+
+/**
+ * Every page uses this store, but only login and sign-up need Firebase, so it is loaded on demand.
+ * Pages with a Google button call this early: browsers block a popup that opens long after the click.
+ */
+export const loadGoogleSignIn = () => Promise.all([import('@/lib/firebase'), import('firebase/auth')]);
 
 interface AuthState {
   user: User | null;
@@ -75,6 +79,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   loginWithGoogle: async () => {
     try {
+      const [{ auth, googleProvider }, { signInWithPopup }] = await loadGoogleSignIn();
       const result = await signInWithPopup(auth, googleProvider);
       const idToken = await result.user.getIdToken();
       const res = await authApi.google(idToken);

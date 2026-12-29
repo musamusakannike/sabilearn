@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { loadGoogleSignIn } from '@/store/auth.store';
 
 export function FormError({ children }: { children?: React.ReactNode }) {
   // Always in the page, so screen readers announce the text when it arrives.
@@ -14,6 +15,11 @@ export function FormError({ children }: { children?: React.ReactNode }) {
 }
 
 export function GoogleButton({ onClick, busy, disabled }: { onClick: () => void; busy: boolean; disabled: boolean }) {
+  useEffect(() => {
+    // If this fails, the click tries again and shows the error.
+    loadGoogleSignIn().catch(() => {});
+  }, []);
+
   return (
     <button type="button" onClick={onClick} disabled={disabled} className="btn btn-outline w-full gap-3">
       <Image src="/google.png" alt="" width={20} height={20} loading="eager" className="size-5" />
