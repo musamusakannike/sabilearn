@@ -351,8 +351,8 @@ export default async function CoursesPage({ searchParams }: CoursesPageProps) {
               Want every course in one pass?
             </h2>
             <p className="text-base leading-[var(--leading-relaxed)] text-[var(--ink-900)]/80">
-              The All-Access Pass unlocks every course, the AI study assistant
-              and verified certificates.
+              The All-Access Pass unlocks every course and raises your AI study
+              limits.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">

@@ -1,5 +1,7 @@
 # SabiLearn Design System Specification
 
+> **Read [`DESIGN_RULES.md`](./DESIGN_RULES.md) first.** It takes priority over this file.
+
 > Extracted & codified from [Taste Engine Design System Specification (Submission 3cc42a2a)](https://engine.tastelabs.com/public/3cc42a2a-3b65-4a6e-8daf-70a389cd7812).
 
 ---

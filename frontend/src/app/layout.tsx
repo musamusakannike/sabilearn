@@ -1,9 +1,24 @@
 import type { Metadata } from "next";
+import { Bricolage_Grotesque, Instrument_Sans, Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import "./globals.css";
+import "../styles/redesign.css";
 import "katex/dist/katex.min.css";
 import { Toaster } from "sonner";
 import { Analytics } from "@vercel/analytics/next";
 import { TrackProvider } from "@/context/TrackContext";
+
+// Redesigned screens (see DESIGN_RULES.md).
+// Only "latin" is preloaded. The naira sign is in latin-ext, which the browser fetches when a page shows a price.
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin"],
+  axes: ["opsz"],
+  variable: "--font-bricolage",
+});
+const instrument = Instrument_Sans({ subsets: ["latin"], variable: "--font-instrument" });
+
+// Screens not yet redesigned. Not preloaded, so redesigned pages never download them.
+const spaceGrotesk = Space_Grotesk({ subsets: ["latin", "latin-ext"], variable: "--font-space-grotesk", preload: false });
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin", "latin-ext"], variable: "--font-jakarta", preload: false });
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://sabilearn.online";
 
@@ -135,7 +150,7 @@ const jsonLd = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" className={`${bricolage.variable} ${instrument.variable} ${spaceGrotesk.variable} ${jakarta.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
         <TrackProvider>

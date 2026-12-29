@@ -432,7 +432,7 @@ export default function AppReviewAdminPage() {
                             ⚡ SabiLearn Premium Subscription — ₦5,000 / month
                           </p>
                           <p className="mt-0.5 text-[var(--ink-500)]">
-                            Unlock unlimited AI quiz generator, offline access & certified certificates.
+                            Unlock unlimited AI quiz generator & offline access.
                           </p>
                         </div>
                         <button className="rounded-lg bg-[var(--brand-gold-600)] px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:opacity-90">

@@ -1,15 +1,21 @@
 import type { Metadata } from 'next';
 import Navbar from '@/components/ui/Navbar';
-import HeroSection from '@/components/landing/HeroSection';
-import FeaturesSection from '@/components/landing/FeaturesSection';
-import FeatureDetailSection from '@/components/landing/FeatureDetailSection';
-import PricingSection from '@/components/landing/PricingSection';
-import FAQSection from '@/components/landing/FAQSection';
 import { faqs } from '@/lib/faqs';
-import TestimonialsSection from '@/components/landing/TestimonialsSection';
-import CTASection from '@/components/landing/CTASection';
+import { fetchPublicCourses } from '@/lib/course-server';
+import { getCourseQuestions, getPublicQuizCourse, PUBLIC_QUIZ_COURSES } from '@/data/public-quizzes/registry';
+import { renderMathHtml, speakMath } from '@/lib/render-math';
+import Hero from '@/components/landing/Hero';
+import CourseStrip, { type StripItem } from '@/components/landing/CourseStrip';
+import NotesToExam from '@/components/landing/NotesToExam';
+import TryQuestion, { type RenderedQuestion } from '@/components/landing/TryQuestion';
+import QuizBank, { type QuizCover } from '@/components/landing/QuizBank';
+import TechSkills from '@/components/landing/TechSkills';
+import Pricing from '@/components/landing/Pricing';
+import Faq from '@/components/landing/Faq';
+import Closing from '@/components/landing/Closing';
+import LandingMotion from '@/components/landing/LandingMotion';
 import Footer from '@/components/ui/Footer';
-import ContinueToDashboardPrompt from '@/components/ui/ContinueToDashboardPrompt';
+import WelcomeBack from '@/components/landing/WelcomeBack';
 
 export const metadata: Metadata = {
   title: 'SabiLearn — Learn a skill. Sabi it for life.',
@@ -82,31 +88,72 @@ const pageJsonLd = {
   ],
 };
 
-export default function LandingPage() {
+export const revalidate = 300;
+
+/* The question bank is large. Everything below runs on the server and only
+   these small summaries reach the browser. */
+const covers: QuizCover[] = PUBLIC_QUIZ_COURSES.map((course) => ({
+  slug: course.slug,
+  code: course.code,
+  title: course.title,
+  level: course.level,
+  questions: getCourseQuestions(course).length,
+  topics: course.topics.length,
+}));
+
+const stripItems: StripItem[] = [0, 1, 2].flatMap((n) =>
+  PUBLIC_QUIZ_COURSES.filter((course) => course.topics[n]).map((course) => ({ code: course.code, title: course.topics[n].title }))
+);
+
+function pickQuestion(): RenderedQuestion | null {
+  const course = getPublicQuizCourse('uil-get301');
+  if (!course) return null;
+  const questions = getCourseQuestions(course);
+  const question = questions.find((q) => q.id === 'g301-t1-q2') ?? questions[0];
+  if (!question) return null;
+  return {
+    courseCode: course.code,
+    courseTitle: course.title,
+    courseHref: `/public-quizzes/${course.slug}`,
+    questionCount: questions.length,
+    questionHtml: renderMathHtml(question.question),
+    options: question.options.map((option) => ({ id: option.id, html: renderMathHtml(option.text), spoken: speakMath(option.text) })),
+    correctId: question.correctAnswer,
+    explanationHtml: renderMathHtml(question.explanation),
+  };
+}
+
+const tryQuestion = pickQuestion();
+
+export default async function LandingPage() {
+  const { data: courses } = await fetchPublicCourses({ limit: 50 });
+  const techCourses = courses
+    .filter((course) => course.track !== 'academic')
+    .slice(0, 7)
+    .map((course) => ({ title: course.title.split(':')[0], slug: course.slug }));
+  const allCoursesFree = courses.length > 0 && courses.every((course) => course.isFree);
+
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--surface-page)]">
+    <div className="redesign bg-(--surface-page)">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(pageJsonLd) }}
       />
-      <ContinueToDashboardPrompt />
+      <WelcomeBack />
       <Navbar />
-
-      <HeroSection />
-
-      <FeaturesSection />
-
-      <FeatureDetailSection />
-
-      <PricingSection />
-
-      <TestimonialsSection />
-
-      <FAQSection />
-
-      <CTASection />
-
+      <main>
+        <Hero />
+        <CourseStrip items={stripItems} />
+        <NotesToExam />
+        {tryQuestion && <TryQuestion question={tryQuestion} />}
+        <QuizBank covers={covers} />
+        <TechSkills courses={techCourses} />
+        <Pricing allCoursesFree={allCoursesFree} />
+        <Faq />
+        <Closing />
+      </main>
       <Footer />
+      <LandingMotion />
     </div>
   );
 }

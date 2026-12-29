@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
 import TrackSwitcher from '@/components/navigation/TrackSwitcher';
+import Wordmark from '@/components/ui/Wordmark';
 
 export interface NavLink {
   label: string;
@@ -12,7 +13,7 @@ export interface NavLink {
 }
 
 export const DEFAULT_NAV_LINKS: NavLink[] = [
-  { label: 'Features', href: '/#features' },
+  { label: 'Quizzes', href: '/public-quizzes' },
   { label: 'Courses', href: '/courses' },
   { label: 'Pricing', href: '/#pricing' },
   { label: 'Blog', href: '/blog' },
@@ -27,7 +28,20 @@ export default function Navbar({
   active?: string;
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
+  const isHome = pathname === '/';
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMobileMenuOpen(false);
+      toggleRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileMenuOpen]);
 
   const sourceLinks = links && links.length > 0 ? links : DEFAULT_NAV_LINKS;
 
@@ -61,26 +75,22 @@ export default function Navbar({
     return false;
   };
 
+  // Auth links are not prefetched: they would pull Firebase into every page.
   return (
-    <header className="relative z-40 w-full bg-[var(--surface-page)] px-6 py-5 sm:px-8">
-      <div className="mx-auto flex max-w-7xl items-center justify-between">
-        {/* Left: Brand Logo */}
-        <Link href="/" className="flex items-center gap-2.5 no-underline">
-          <span className="font-[var(--font-display)] text-xl font-bold tracking-tight text-[#0E0E1A]">
-            Sabi<span className="text-[#F8BE43]">Learn</span>
-          </span>
+    <header className="redesign relative z-40 w-full bg-(--surface-page)">
+      <div className="mx-auto flex min-h-20 max-w-[1360px] items-center gap-3 px-5 sm:gap-6 sm:px-8">
+        <Link href="/" aria-label="SabiLearn home" className="inline-flex min-h-11 items-center text-2xl">
+          <Wordmark />
         </Link>
 
-        {/* Center: Nav links (Desktop) */}
-        <nav className="hidden items-center gap-8 md:flex">
+        <nav aria-label="Main" className="hidden flex-1 items-center gap-1 pl-4 lg:flex">
           {resolvedLinks.map((l) => (
             <Link
               key={l.label}
               href={l.href}
-              className={`text-[15px] font-medium transition-colors ${
-                isLinkActive(l)
-                  ? 'text-[#0E0E1A] font-bold'
-                  : 'text-[#2D2D3A] hover:text-[#0E0E1A]'
+              aria-current={isLinkActive(l) ? 'page' : undefined}
+              className={`inline-flex min-h-11 items-center px-3 font-medium decoration-2 underline-offset-[6px] hover:underline ${
+                isLinkActive(l) ? 'text-(--ink-900) underline' : 'text-(--ink-700)'
               }`}
             >
               {l.label}
@@ -88,83 +98,60 @@ export default function Navbar({
           ))}
         </nav>
 
-        {/* Track Switcher (Desktop) */}
-        <div className="hidden lg:flex items-center">
-          <TrackSwitcher size="sm" />
-        </div>
+        {!isHome && (
+          <div className="hidden lg:block">
+            <TrackSwitcher size="sm" />
+          </div>
+        )}
 
-        {/* Right: Auth CTAs (Desktop) */}
-        <div className="hidden items-center gap-6 sm:flex">
-          <Link
-            href="/auth/login"
-            className="text-[15px] font-semibold text-[#0E0E1A] transition-colors hover:text-[var(--brand-violet-600)]"
-          >
-            Login
+        <div className="ml-auto flex items-center gap-1 sm:gap-4">
+          <Link prefetch={false} href="/auth/login" className="hidden min-h-11 items-center px-2 font-semibold text-(--ink-900) hover:underline sm:inline-flex">
+            Log in
           </Link>
-          <Link
-            href="/auth/register"
-            className="rounded-lg border-2 border-[#0E0E1A] bg-[#F8BE43] px-5 py-2.5 font-[var(--font-display)] text-sm font-bold text-[#0E0E1A] shadow-sm transition-all duration-150 hover:bg-[#f2b330] hover:shadow active:translate-y-0.5"
-          >
-            Get Started Free
-          </Link>
-        </div>
-
-        {/* Mobile Hamburger Button */}
-        <div className="flex items-center gap-2 sm:hidden">
-          <Link
-            href="/auth/register"
-            className="rounded-lg border-2 border-[#0E0E1A] bg-[#F8BE43] px-3.5 py-1.5 font-[var(--font-display)] text-xs font-bold text-[#0E0E1A]"
-          >
-            Get Started
+          <Link prefetch={false} href="/auth/register" className="btn btn-ink btn-compact">
+            Sign up free
           </Link>
           <button
+            ref={toggleRef}
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-1.5 text-[#0E0E1A]"
-            aria-label="Toggle navigation menu"
+            className="-mr-2.5 grid size-11 shrink-0 place-items-center text-(--ink-900) lg:hidden"
+            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-menu"
           >
-            {mobileMenuOpen ? <X className="size-6" /> : <Menu className="size-6" />}
+            {mobileMenuOpen ? <X className="size-6" aria-hidden /> : <Menu className="size-6" aria-hidden />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Menu Dropdown */}
       {mobileMenuOpen && (
-        <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--surface-card)] p-5 shadow-lg md:hidden">
-          <div className="mb-3 flex justify-center pb-2 border-b border-[var(--line)]">
-            <TrackSwitcher size="sm" />
-          </div>
-          <nav className="flex flex-col gap-3">
-            {resolvedLinks.map((l) => (
-              <Link
-                key={l.label}
-                href={l.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`py-1.5 text-base font-medium transition-colors ${
-                  isLinkActive(l) ? 'font-bold text-[#0E0E1A]' : 'text-[#2D2D3A]'
-                }`}
-              >
-                {l.label}
-              </Link>
+        <nav
+          id="mobile-menu"
+          aria-label="Main"
+          className="absolute inset-x-0 top-full border-y-2 bg-(--surface-page) px-5 pt-2 pb-6 [--rule:var(--ink-900)] sm:px-8 lg:hidden"
+        >
+          <ul>
+            {[...resolvedLinks, { label: 'Log in', href: '/auth/login' }].map((l) => (
+              <li key={l.label} className="border-b [--rule:var(--line)]">
+                <Link
+                  href={l.href}
+                  prefetch={l.href.startsWith('/auth') ? false : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-current={isLinkActive(l) ? 'page' : undefined}
+                  className="flex min-h-14 items-center font-headline text-2xl font-bold tracking-tight text-(--ink-900)"
+                >
+                  {l.label}
+                </Link>
+              </li>
             ))}
-            <div className="my-2 border-t border-[var(--line)] pt-3 flex flex-col gap-3">
-              <Link
-                href="/auth/login"
-                onClick={() => setMobileMenuOpen(false)}
-                className="py-1 text-base font-semibold text-[#0E0E1A]"
-              >
-                Login
-              </Link>
-              <Link
-                href="/auth/register"
-                onClick={() => setMobileMenuOpen(false)}
-                className="rounded-lg border-2 border-[#0E0E1A] bg-[#F8BE43] py-2.5 text-center font-[var(--font-display)] text-sm font-bold text-[#0E0E1A]"
-              >
-                Get Started Free
-              </Link>
+          </ul>
+          {!isHome && (
+            <div className="mt-5">
+              <TrackSwitcher size="sm" />
             </div>
-          </nav>
-        </div>
+          )}
+        </nav>
       )}
     </header>
   );

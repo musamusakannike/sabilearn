@@ -47,7 +47,7 @@ export default function PrivacyPolicyScreen() {
           </Text>
           <Text style={styles.sectionTitle}>4. Your Rights & Account Deletion</Text>
           <Text style={styles.paragraph}>
-            You have full control over your personal data. You can export or delete your profile and account history at any time directly through the app settings or by contacting privacy@sabilearn.online.
+            You have full control over your personal data. You can export or delete your profile and account history at any time directly through the app settings or by contacting info@sabilearn.online.
           </Text>
         </GlassSurface>
       </ScrollView>

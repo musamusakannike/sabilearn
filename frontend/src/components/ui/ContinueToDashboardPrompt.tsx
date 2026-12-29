@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Dialog from '@/components/ui/Dialog';
 import Button from '@/components/ui/Button';
+import { LizardHead } from '@/components/landing/art/Lizard';
 import { useAuthStore } from '@/store/auth.store';
 
 export default function ContinueToDashboardPrompt() {
@@ -29,12 +30,7 @@ export default function ContinueToDashboardPrompt() {
       }
     >
       <div className="flex items-center gap-3.5">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/images/mascot/tutor-mascot.webp"
-          alt="Tutor mascot"
-          className="size-12 shrink-0 object-contain"
-        />
+        <LizardHead className="w-14 shrink-0" />
         <p className="text-sm leading-relaxed text-[var(--text-muted)]">
           {user?.firstName ? `Hi ${user.firstName}, you're` : "You're"} already signed in. Continue to your dashboard to pick up where you left off.
         </p>

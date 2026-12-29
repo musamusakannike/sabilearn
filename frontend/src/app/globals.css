@@ -1,4 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@300;400;500;600;700&display=swap");
 @import "tailwindcss";
 @import "../styles/tokens/colors.css";
 @import "../styles/tokens/typography.css";
@@ -6,9 +5,12 @@
 @import "../styles/tokens/effects.css";
 
 @theme inline {
+  --font-headline: var(--font-bricolage), system-ui, sans-serif;
+  /* Bricolage second: Instrument Sans has no naira sign. */
+  --font-text: var(--font-instrument), var(--font-bricolage), system-ui, sans-serif;
   --color-background: var(--surface-page);
   --color-foreground: var(--ink-900);
-  --font-sans: 'Plus Jakarta Sans', var(--font-body), sans-serif;
+  --font-sans: var(--font-jakarta), var(--font-body), sans-serif;
   --color-cream-50: #FFFDF9;
   --color-cream-100: #FAF7F2;
   --color-cream-200: #F5EFE6;

@@ -2,9 +2,9 @@
   /* ==========================================================================
      Font Families
      ========================================================================== */
-  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
-  --font-body: 'Space Grotesk', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Space Mono', 'Space Grotesk', monospace;
+  --font-display: var(--font-space-grotesk), system-ui, -apple-system, sans-serif;
+  --font-body: var(--font-space-grotesk), system-ui, -apple-system, sans-serif;
+  --font-mono: 'Space Mono', var(--font-space-grotesk), monospace;
 
   /* ==========================================================================
      Font Sizes

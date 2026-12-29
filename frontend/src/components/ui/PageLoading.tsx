@@ -1,7 +1,8 @@
 import React from 'react';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 
-export default function RootLoading() {
+/** Full-page loader for sections that fetch data. Kept off the home page, whose HTML must arrive complete. */
+export default function PageLoading() {
   return (
     <div className="flex min-h-screen flex-col bg-[var(--surface-page)]">
       {/* Top indeterminate gold progress line */}
@@ -16,7 +17,7 @@ export default function RootLoading() {
             <LoadingSpinner size="lg" />
           </div>
 
-          <div className="mb-2 font-[var(--font-display)] text-xl font-bold tracking-[var(--tracking-tight)] text-[var(--ink-900)]">
+          <div className="mb-2 text-xl font-[var(--font-display)] font-bold tracking-[var(--tracking-tight)] text-[var(--ink-900)]">
             Sabi<span className="text-[var(--brand-gold)]">Learn</span>
           </div>
 

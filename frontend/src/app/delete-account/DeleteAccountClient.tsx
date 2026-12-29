@@ -83,7 +83,7 @@ export default function DeleteAccountClient() {
     } catch (err: unknown) {
       const errorMessage =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        'Failed to submit deletion request. Please try again or contact privacy@sabilearn.org.';
+        'Failed to submit deletion request. Please try again or contact info@sabilearn.online.';
       setRequestError(errorMessage);
     } finally {
       setIsSubmittingRequest(false);
@@ -368,8 +368,8 @@ export default function DeleteAccountClient() {
               </h4>
               <p className="leading-relaxed text-[var(--text-muted)]">
                 For further questions regarding your data privacy, you can reach out to our privacy team at{' '}
-                <a href="mailto:privacy@sabilearn.org" className="font-medium text-[var(--brand-gold-600)] underline">
-                  privacy@sabilearn.org
+                <a href="mailto:info@sabilearn.online" className="font-medium text-[var(--brand-gold-600)] underline">
+                  info@sabilearn.online
                 </a>.
               </p>
             </div>

@@ -7,3 +7,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+# Design rules
+
+Before any work a user can see, read `../DESIGN_RULES.md` in full and follow it. It covers color, type, motion, copy and the patterns that make a UI look AI-generated. No sparkle icons, no invented claims.

@@ -1,0 +1,229 @@
+/* Styles for redesigned screens. Rules and reasons: DESIGN_RULES.md.
+   Add class "redesign" to the root of a screen to move it to the new look. */
+
+.redesign {
+  --font-display: var(--font-bricolage), system-ui, sans-serif;
+  --font-body: var(--font-instrument), var(--font-bricolage), system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --tracking-tight: -0.035em;
+  --rule: var(--line);
+  --ease-paper: cubic-bezier(0.22, 1, 0.36, 1);
+  font-family: var(--font-body);
+}
+
+/* globals.css sets border-color on everything outside a layer, which beats
+   Tailwind's border utilities. Set --rule on an element to color its borders. */
+.redesign,
+.redesign * {
+  border-color: var(--rule);
+}
+
+.redesign :is(h1, h2, h3) {
+  text-wrap: balance;
+}
+
+.redesign :is(a, button, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--focus, var(--brand-violet));
+  outline-offset: 3px;
+}
+
+.on-violet,
+.on-ink {
+  --focus: var(--brand-gold);
+}
+
+.on-gold {
+  --focus: var(--ink-900);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  padding: 0 24px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  transition: background-color 120ms, color 120ms, transform 120ms;
+}
+.btn:active {
+  transform: translateY(1px);
+}
+@media (max-width: 639px) {
+  .btn-compact {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+}
+.btn-gold {
+  background: var(--brand-gold);
+  color: var(--ink-900);
+}
+.btn-gold:hover {
+  background: var(--brand-gold-dark);
+}
+.btn-ink {
+  background: var(--ink-900);
+  color: #fff;
+}
+.btn-ink:hover {
+  background: var(--ink-700);
+}
+
+.text-link {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+  transition: text-decoration-thickness 120ms;
+}
+.text-link:hover {
+  text-decoration-thickness: 4px;
+}
+
+/* Exercise-book paper. The lines are the only use of a CSS gradient here:
+   there is no other way to draw a grid without an image. */
+.grid-paper {
+  --grid-line: rgba(14, 14, 26, 0.07);
+  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+.on-violet.grid-paper {
+  --grid-line: rgba(255, 255, 255, 0.13);
+}
+
+/* Scraps of gold paper behind the key words of a headline */
+.scrap {
+  position: relative;
+  display: inline-block;
+  isolation: isolate;
+  padding: 0 0.1em;
+  margin-left: -0.02em;
+}
+.scrap::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0.06em -0.02em -0.04em;
+  background: var(--brand-gold);
+  clip-path: polygon(0.6% 7%, 34% 3%, 71% 6%, 99.2% 1%, 100% 52%, 98.8% 96%, 62% 100%, 27% 96%, 0% 99%, 1.1% 48%);
+  transform-origin: left center;
+}
+.scrap:nth-of-type(even)::before {
+  clip-path: polygon(0% 2%, 41% 6%, 78% 1%, 100% 5%, 98.9% 47%, 100% 99%, 55% 95%, 22% 100%, 1% 95%, 0.4% 55%);
+  transform: rotate(-0.8deg);
+}
+
+/* Course strip */
+.strip-track {
+  display: flex;
+  width: max-content;
+}
+.strip-window {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.strip-window::-webkit-scrollbar {
+  display: none;
+}
+
+/* Notes to exam: a swipeable row until script turns it into a pinned scene */
+.panel-window {
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.panel-window::-webkit-scrollbar {
+  display: none;
+}
+.panel-window > ol > li {
+  scroll-snap-align: start;
+}
+.is-pinned .panel-window {
+  overflow: visible;
+}
+
+/* FAQ */
+.faq summary {
+  list-style: none;
+  cursor: pointer;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq summary svg {
+  transition: transform 200ms var(--ease-paper);
+}
+.faq details[open] summary svg {
+  transform: rotate(45deg);
+}
+
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+html.lenis {
+  scroll-behavior: auto;
+}
+
+@keyframes strip {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes scrap-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes nod {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25%,
+  70% {
+    transform: rotate(13deg);
+  }
+  48% {
+    transform: rotate(-7deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .strip-window {
+    overflow: hidden;
+  }
+  .strip-track {
+    animation: strip 70s linear infinite;
+  }
+  .strip-track[data-paused="true"] {
+    animation-play-state: paused;
+  }
+  .scrap-animate::before {
+    animation: scrap-in 700ms var(--ease-paper) 250ms backwards;
+  }
+  .scrap-animate:nth-of-type(even)::before {
+    animation-delay: 550ms;
+  }
+  .nod {
+    animation: nod 900ms var(--ease-paper);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .strip-copy,
+  .strip-toggle {
+    display: none !important;
+  }
+}

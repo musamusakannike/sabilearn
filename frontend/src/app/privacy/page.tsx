@@ -59,7 +59,7 @@ export default function PrivacyPage() {
           <p>We never sell your personal data. Study data may be used in aggregate, anonymized form to improve courses and AI study tools.</p>
           <p>You can request a copy of your data, or delete your account at any time from Settings.</p>
           <p>Payments (where applicable) are processed by a third-party provider — we do not store your card details.</p>
-          <p>Questions about this policy can be sent to privacy@sabilearn.example.</p>
+          <p>Questions about this policy can be sent to <a href="mailto:info@sabilearn.online" className="underline">info@sabilearn.online</a>.</p>
         </div>
       </main>
       <Footer />
