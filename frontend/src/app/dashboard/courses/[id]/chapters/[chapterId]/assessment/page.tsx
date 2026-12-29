@@ -1,82 +1,62 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { chapterApi, progressApi } from '@/lib/api';
-import { AssessmentProgress, Chapter } from '@/lib/types';
-import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import { plainTitle } from '@/lib/course-path';
+import { AssessmentProgress, Chapter, Exercise } from '@/lib/types';
+import { useLoad } from '@/lib/useLoad';
+import { EmptyState, ErrorState, Working } from '@/components/app/States';
 import AssessmentStepPlayer from '@/components/lesson/AssessmentStepPlayer';
 
-export default function ChapterAssessmentPage() {
-  const params = useParams();
+interface Loaded {
+  title: string;
+  exercise: Exercise | null;
+  saved: AssessmentProgress | null;
+}
+
+export default function ChapterTestPage() {
+  const { id: courseId, chapterId } = useParams<{ id: string; chapterId: string }>();
   const router = useRouter();
-  const courseId = params.id as string;
-  const chapterId = params.chapterId as string;
+  const { data: test, failure, reload } = useLoad(
+    useCallback(async (): Promise<Loaded> => {
+      const [chaptersRes, testRes, savedRes] = await Promise.all([
+        chapterApi.byCourse(courseId),
+        chapterApi.getAssessment(chapterId).catch(() => null),
+        progressApi.assessmentProgress(chapterId).catch(() => null),
+      ]);
+      const chapter = ((chaptersRes.data.data || []) as Chapter[]).find((item) => item._id === chapterId);
+      const written: Exercise | undefined = testRes?.data?.data;
+      const exercise = written?.questions?.length ? written : chapter?.exercise;
+      return {
+        title: plainTitle(chapter?.title || 'Chapter test'),
+        exercise: exercise?.questions?.length ? exercise : null,
+        saved: savedRes?.data?.data || null,
+      };
+    }, [courseId, chapterId])
+  );
+  const failed = failure !== null;
 
-  const [chapter, setChapter] = useState<Chapter | null>(null);
-  const [savedProgress, setSavedProgress] = useState<AssessmentProgress | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const close = () => router.replace(`/dashboard/courses/${courseId}`);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const [chaptersRes, assessmentRes, progressRes] = await Promise.all([
-          chapterApi.byCourse(courseId),
-          chapterApi.getAssessment(chapterId).catch(() => null),
-          progressApi.assessmentProgress(chapterId).catch(() => null),
-        ]);
-        const chapters: Chapter[] = chaptersRes.data.data || [];
-        const found = chapters.find((c) => c._id === chapterId);
-        if (found) {
-          const exerciseData = assessmentRes?.data?.data;
-          if (exerciseData?.questions && exerciseData.questions.length > 0) {
-            found.exercise = exerciseData;
-          }
-          setChapter(found);
-          setSavedProgress(progressRes?.data?.data || null);
-        }
-      } catch (e) {
-        console.error('Failed to load chapter for assessment:', e);
-      } finally {
-        setIsLoading(false);
-      }
-    })();
-  }, [courseId, chapterId]);
-
-  const handleClose = () => router.replace(`/dashboard/courses/${courseId}`);
-
-  if (isLoading) {
-    return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-[var(--surface-page)] p-6 text-center">
-        <LoadingSpinner size="lg" />
-        <p className="mt-2 text-sm font-bold text-[var(--ink-900)]">Preparing capstone assessment…</p>
-        <p className="text-xs text-[var(--text-muted)]">Generating challenge questions based on chapter topics</p>
-      </div>
-    );
-  }
-
-  if (!chapter || !chapter.exercise || !chapter.exercise.questions || chapter.exercise.questions.length === 0) {
-    return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-[var(--surface-page)] p-6 text-center">
-        <p className="text-[var(--text-muted)]">No assessment available for this chapter.</p>
-        <button
-          onClick={handleClose}
-          className="cursor-pointer rounded-xl bg-[var(--brand-gold)] px-5 py-2.5 text-sm font-bold text-slate-950 shadow-sm transition-all hover:brightness-105"
-        >
-          Return to Course
-        </button>
-      </div>
-    );
+  if (test?.exercise) {
+    return <AssessmentStepPlayer exercise={test.exercise} courseId={courseId} chapterId={chapterId} chapterTitle={`Chapter test: ${test.title}`} savedProgress={test.saved} onClose={close} />;
   }
 
   return (
-    <AssessmentStepPlayer
-      exercise={chapter.exercise}
-      courseId={courseId}
-      chapterId={chapterId}
-      chapterTitle={chapter.title}
-      savedProgress={savedProgress}
-      onClose={handleClose}
-    />
+    <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
+      {failed ? (
+        <ErrorState title="The test did not load" onRetry={reload} />
+      ) : test ? (
+        <EmptyState title="This chapter has no test yet">There are no questions for it.</EmptyState>
+      ) : (
+        <Working title="Getting your test ready">The first time a chapter test opens, its questions may still need to be written. That can take a minute.</Working>
+      )}
+      {(failed || test) && (
+        <button type="button" onClick={close} className="btn btn-outline mt-6">
+          Back to the course
+        </button>
+      )}
+    </div>
   );
 }

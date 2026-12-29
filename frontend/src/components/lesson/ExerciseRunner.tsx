@@ -1,45 +1,26 @@
+'use client';
+
 import React, { useEffect, useRef, useState } from 'react';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism';
-import { CheckCircle2, XCircle, Eye, EyeOff, Copy, Check } from 'lucide-react';
 import { TopicExercise } from '@/lib/types';
+import Prose, { CodeBlock } from '@/components/app/Prose';
 
-function SolutionCopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (e) {
-      console.error(e);
-    }
-  };
-  return (
-    <button
-      onClick={handleCopy}
-      type="button"
-      className="inline-flex cursor-pointer items-center gap-1.5 rounded bg-[var(--surface-card)] px-2 py-0.5 text-xs font-semibold text-[var(--ink-700)] transition-colors hover:bg-[var(--line)]"
-    >
-      {copied ? <Check className="size-3 text-[var(--success)]" /> : <Copy className="size-3" />}
-      <span>{copied ? 'Copied' : 'Copy'}</span>
-    </button>
-  );
-}
-
+/** Write and run Python inside a lesson. Other languages can be read but not run here. */
 export default function ExerciseRunner({ exercise }: { exercise: TopicExercise }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
-  const [result, setResult] = useState<{ stdout: string; stderr: string; ok: boolean } | null>(null);
   const [running, setRunning] = useState(false);
-  const [showSolution, setShowSolution] = useState(false);
+  const [result, setResult] = useState<{ stdout: string; stderr: string; ok: boolean } | null>(null);
 
-  const isPython = (exercise.language || 'python') === 'python';
+  const language = exercise.language || 'python';
+  const isPython = language === 'python';
+  const expectedOutput = (exercise.expectedOutput || '').trim();
+  const solution = (exercise.solution || '').trim();
+  const passed = result && expectedOutput ? result.stdout.trim().includes(expectedOutput) : null;
 
   useEffect(() => {
     if (!isPython) return;
-
-    function handleMessage(event: MessageEvent) {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) return;
       const data = event.data;
       if (!data || typeof data !== 'object') return;
       if (data.type === 'ready') {
@@ -49,144 +30,58 @@ export default function ExerciseRunner({ exercise }: { exercise: TopicExercise }
         setRunning(false);
         setResult({ stdout: data.stdout || '', stderr: data.stderr || '', ok: data.ok });
       }
-    }
-
-    window.addEventListener('message', handleMessage);
-    return () => window.removeEventListener('message', handleMessage);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
   }, [isPython, exercise.starterCode]);
 
-  const handleRun = () => {
-    if (!ready) return;
+  const run = () => {
     setRunning(true);
     setResult(null);
     iframeRef.current?.contentWindow?.postMessage({ type: 'run' }, '*');
   };
 
-  const expectedOutput = (exercise.expectedOutput || '').trim();
-  const solutionCode = (exercise.solution || '').trim();
-  const passed = result && expectedOutput ? result.stdout.trim().includes(expectedOutput) : null;
-
-  if (!isPython) {
-    return (
-      <div className="space-y-3">
-        <p className="text-sm text-[var(--text-muted)]">{exercise.instructions}</p>
-        <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--line)]">
-          <SyntaxHighlighter language={exercise.language || 'text'} style={oneLight} customStyle={{ margin: 0, fontSize: '13px' }}>
-            {exercise.starterCode}
-          </SyntaxHighlighter>
-        </div>
-        <p className="text-xs text-[var(--text-muted)]">Running code in-app is currently only supported for Python.</p>
-        {(solutionCode || expectedOutput) && (
-          <div className="pt-2">
-            <button
-              onClick={() => setShowSolution(!showSolution)}
-              className="inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--brand-violet-600)] hover:opacity-80"
-            >
-              {showSolution ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-              {showSolution ? 'Hide correct answer' : 'Show correct answer'}
-            </button>
-            {showSolution && (
-              <div className="mt-2 space-y-2 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface-sunken)] p-3">
-                {expectedOutput && (
-                  <div>
-                    <span className="mb-1 block text-xs font-bold text-[var(--ink-500)] uppercase">Expected Output</span>
-                    <pre className="rounded border border-[var(--line)] bg-[var(--surface-card)] p-2 font-mono text-xs whitespace-pre-wrap text-[var(--ink-900)]">{expectedOutput}</pre>
-                  </div>
-                )}
-                {solutionCode && (
-                  <div>
-                    <div className="mb-1 flex items-center justify-between">
-                      <span className="text-xs font-bold text-[var(--ink-500)] uppercase">Reference Solution</span>
-                      <SolutionCopyButton text={solutionCode} />
-                    </div>
-                    <SyntaxHighlighter language={exercise.language || 'text'} style={oneLight} customStyle={{ margin: 0, fontSize: '12px' }}>
-                      {solutionCode}
-                    </SyntaxHighlighter>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-3">
-      <p className="text-sm text-[var(--text-muted)]">{exercise.instructions}</p>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      {exercise.instructions && <Prose>{exercise.instructions}</Prose>}
 
       {expectedOutput && (
-        <div className="rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface-sunken)] p-2.5 text-xs">
-          <span className="mb-1 block font-bold tracking-wide text-[var(--ink-500)] uppercase">Target Output:</span>
-          <code className="font-mono whitespace-pre-wrap text-[var(--ink-900)]">{expectedOutput}</code>
+        <div>
+          <h2 className="font-headline text-xl font-bold text-(--ink-900)">Your code should print</h2>
+          <pre data-scroll tabIndex={0} className="mt-2 overflow-x-auto rounded-md bg-(--surface-sunken) p-4 font-mono text-base text-(--ink-900)">
+            {expectedOutput}
+          </pre>
         </div>
       )}
 
-      <div className="h-72 overflow-hidden rounded-[var(--radius-md)] border border-[var(--line)]">
-        <iframe
-          ref={iframeRef}
-          src="/playground/exercise.html"
-          title="Exercise runner"
-          className="size-full"
-          sandbox="allow-scripts allow-same-origin"
-        />
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleRun}
-            disabled={!ready || running}
-            className="cursor-pointer rounded-[var(--radius-sm)] bg-[var(--brand-gold)] px-4 py-2 text-sm font-semibold text-[var(--ink-900)] transition-colors hover:bg-[var(--brand-gold-600)] disabled:opacity-50"
-          >
-            {running ? 'Running…' : 'Run'}
-          </button>
-          {passed === true && (
-            <span className="flex items-center gap-1.5 text-sm font-medium text-[var(--success)]">
-              <CheckCircle2 className="size-4" /> Output matches!
-            </span>
-          )}
-          {passed === false && (
-            <span className="flex items-center gap-1.5 text-sm font-medium text-[var(--danger)]">
-              <XCircle className="size-4" /> Not quite — check output
-            </span>
-          )}
+      {isPython ? (
+        <div>
+          <iframe ref={iframeRef} src="/playground/exercise.html" title="Python editor and output" className="h-96 w-full rounded-md border bg-white" sandbox="allow-scripts allow-same-origin" />
+          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <button type="button" onClick={run} disabled={!ready || running} className="btn btn-ink">
+              {running ? 'Running' : ready ? 'Run code' : 'Loading Python'}
+            </button>
+            <p role="status" className={`font-semibold ${passed ? 'text-(--success-text)' : 'text-(--danger-text)'}`}>
+              {passed === true && 'That matches the expected output.'}
+              {passed === false && 'The output does not match yet. Compare it with the expected output above.'}
+              {passed === null && result && !result.ok && 'Your code stopped with an error. The message is in the output.'}
+            </p>
+          </div>
         </div>
-
-        {(solutionCode || expectedOutput) && (
-          <button
-            onClick={() => setShowSolution(!showSolution)}
-            className="inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--brand-gold-600)] hover:opacity-80"
-          >
-            {showSolution ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-            {showSolution ? 'Hide Answer' : 'Show Correct Answer'}
-          </button>
-        )}
-      </div>
-
-      {showSolution && (
-        <div className="animate-fadeIn mt-3 space-y-2 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface-sunken)] p-3">
-          {expectedOutput && (
-            <div>
-              <span className="mb-1 block text-xs font-bold text-[var(--ink-500)] uppercase">Expected Output</span>
-              <pre className="rounded border border-[var(--line)] bg-[var(--surface-card)] p-2 font-mono text-xs whitespace-pre-wrap text-[var(--ink-900)]">{expectedOutput}</pre>
-            </div>
-          )}
-          {solutionCode && (
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <span className="text-xs font-bold text-[var(--ink-500)] uppercase">Reference Solution</span>
-                <SolutionCopyButton text={solutionCode} />
-              </div>
-              <div className="overflow-hidden rounded border border-[var(--line)]">
-                <SyntaxHighlighter language={exercise.language || 'python'} style={oneLight} customStyle={{ margin: 0, fontSize: '12.5px' }}>
-                  {solutionCode}
-                </SyntaxHighlighter>
-              </div>
-            </div>
-          )}
+      ) : (
+        <div>
+          <CodeBlock code={exercise.starterCode || ''} language={language} />
+          <p className="mt-3 text-base text-(--ink-700)">Only Python runs inside lessons. Try this one on your own computer.</p>
         </div>
+      )}
+
+      {solution && (
+        <details className="border-t pt-2">
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-(--ink-900) underline underline-offset-4">Show a solution</summary>
+          <div className="mt-3">
+            <CodeBlock code={solution} language={language} />
+          </div>
+        </details>
       )}
     </div>
   );
