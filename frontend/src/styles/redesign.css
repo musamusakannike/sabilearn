@@ -227,3 +227,51 @@ html.lenis {
     display: none !important;
   }
 }
+
+/* Form fields. The border is ink, not --line: a control's edge needs 3:1 contrast. */
+.field {
+  width: 100%;
+  min-height: 52px;
+  border: 1.5px solid var(--ink-500);
+  border-radius: 4px;
+  background: var(--surface-card);
+  padding: 0 14px;
+  color: var(--ink-900);
+  font-size: 16px;
+  transition: border-color 120ms;
+}
+.redesign .field {
+  border-color: var(--ink-500);
+}
+.redesign .field:hover:not(:disabled) {
+  border-color: var(--ink-900);
+}
+.redesign .field:focus {
+  border-color: var(--ink-900);
+  outline: 3px solid var(--focus, var(--brand-violet));
+  outline-offset: 1px;
+}
+.redesign .field[aria-invalid="true"] {
+  border-color: var(--danger-text);
+}
+.field:disabled {
+  background: var(--surface-sunken);
+  color: var(--ink-700);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  background: var(--surface-sunken);
+  color: var(--ink-700);
+}
+.btn-outline {
+  border: 1.5px solid;
+  background: var(--surface-card);
+  color: var(--ink-900);
+}
+.redesign .btn-outline {
+  border-color: var(--ink-900);
+}
+.btn-outline:hover:not(:disabled) {
+  background: var(--surface-sunken);
+}

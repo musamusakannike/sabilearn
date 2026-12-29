@@ -30,8 +30,9 @@ api.interceptors.response.use(
       localStorage.removeItem('sabilearn_token');
       localStorage.removeItem('sabilearn_user');
       if (!window.location.pathname.startsWith('/auth/')) {
+        const back = encodeURIComponent(window.location.pathname + window.location.search);
         /* eslint-disable-next-line @next/next/no-location-assign-relative-destination */
-        window.location.href = '/auth/login';
+        window.location.href = `/auth/login?redirect=${back}`;
       }
     }
     return Promise.reject(error);
@@ -48,6 +49,7 @@ export const authApi = {
   login: (email: string, password: string) => api.post('/auth/login', { email, password }),
   google: (idToken: string) => api.post('/auth/google', { idToken }),
   forgotPassword: (email: string) => api.post('/auth/forgot-password', { email }),
+  resetPassword: (token: string, password: string) => api.post('/auth/reset-password', { token, password }),
   requestAccountDeletion: (email: string, reason?: string) => api.post('/auth/request-account-deletion', { email, reason }),
   me: () => api.get('/auth/me'),
 };

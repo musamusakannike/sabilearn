@@ -11,10 +11,10 @@
 
 ## Pricing Structure (in Nigerian Naira ₦)
 
-- **Free Plan**: ₦0 forever — foundational courses, interactive quizzes, and daily AI tokens.
-- **Single Course**: ₦2,500 (one-time payment) — lifetime access to a specific course and its capstone projects.
-- **All-Access Pass**: ₦3,000/month or ₦30,000/year (with 2 months free) — unlimited access to all courses and unlimited AI study tools.
-- Payment methods supported: Nigerian Debit Cards (Mastercard, Visa, Verve), Bank Transfer, and USSD.
+- **Free**: ₦0. Every free course and every ready-made quiz, plus 2 quizzes or courses made from your own notes each month, with up to 20 pages of notes at a time.
+- **All-access**: ₦3,000 a month. Everything in Free, all paid courses, and 5 quizzes or courses made from your own notes each day, with up to 300 pages at a time (150 of them scanned or handwritten).
+- **Paid courses**: can also be bought one at a time. The price is shown on the course page.
+- Payment methods supported: Nigerian Debit Cards (Mastercard, Visa, Verve), Bank Transfer, and USSD. Transfer and USSD payments last 30 days and do not renew by themselves.
 
 ## AI Study Tools Capabilities
 

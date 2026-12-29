@@ -44,6 +44,7 @@
   --success: #10B981;     /* Validation green, completed indicators */
   --success-100: #D1FAE5; /* Light success background */
   --danger: #E5484D;      /* Destructive actions, error alerts */
+  --danger-text: #B4232A; /* Error text on light backgrounds: --danger is under 4.5:1 there */
   --danger-100: #FEE2E2;  /* Light error background */
   --warning: #E8890C;     /* Warning alerts, cautionary badges */
   --warning-100: #FEF3C7; /* Light warning background */
