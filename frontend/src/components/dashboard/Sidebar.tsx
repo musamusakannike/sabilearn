@@ -112,7 +112,7 @@ export default function Sidebar() {
       {plan === 'free' && !collapsed && (
         <p className="mx-6 border-t py-4 text-sm text-(--ink-700)">
           You are on the free plan.{' '}
-          <Link href="/dashboard/subscribe" className="font-semibold text-(--ink-900) underline underline-offset-4">
+          <Link href="/dashboard/subscribe" className="inline-block whitespace-nowrap font-semibold text-(--ink-900) underline underline-offset-4">
             See all-access
           </Link>
         </p>

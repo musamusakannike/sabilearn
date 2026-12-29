@@ -1,162 +1,194 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera } from 'lucide-react';
-import { useAuthStore } from '@/store/auth.store';
-import { userApi } from '@/lib/api';
-import Card from '@/components/ui/Card';
-import Button from '@/components/ui/Button';
-import Input from '@/components/ui/Input';
-import Badge from '@/components/ui/Badge';
-import Select from '@/components/ui/Select';
-import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { userApi } from '@/lib/api';
+import { displayName, errorMessage } from '@/lib/person';
+import { User } from '@/lib/types';
+import { useAuthStore } from '@/store/auth.store';
+import Avatar from '@/components/app/Avatar';
+import Page from '@/components/app/Page';
+import { Skeleton } from '@/components/app/States';
 import SettingsPanel from '@/components/dashboard/SettingsPanel';
+import SegmentedChoice from '@/components/form/SegmentedChoice';
+import TextField from '@/components/form/TextField';
+
+type Level = User['level'];
+
+const LEVELS: Array<{ value: Level; label: string }> = [
+  { value: 'beginner', label: 'Beginner' },
+  { value: 'intermediate', label: 'Intermediate' },
+  { value: 'advanced', label: 'Advanced' },
+];
+
+const LINKS = [
+  { href: '/dashboard/progress', label: 'Your progress' },
+  { href: '/dashboard/leaderboard', label: 'Leaderboard' },
+  { href: '/dashboard/subscribe', label: 'Plan and payment' },
+  { href: '/dashboard/notifications', label: 'Notifications' },
+];
 
 export default function ProfilePage() {
-  const { user, updateProfile, fetchMe } = useAuthStore();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [isEditing, setIsEditing] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
+  const { user, logout } = useAuthStore();
+  const router = useRouter();
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.hash === '#settings') {
-      document.getElementById('settings')?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, []);
+    if (user && window.location.hash === '#settings') document.getElementById('settings')?.scrollIntoView();
+    // Only when the account first appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(user)]);
 
-  const [formData, setFormData] = useState({
-    firstName: user?.firstName || '',
-    lastName: user?.lastName || '',
-    email: user?.email || '',
-    phone: user?.phone || '',
-    bio: user?.bio || '',
-    level: user?.level || 'beginner',
-  });
-
-  const handleSave = async () => {
-    setIsSaving(true);
-    const result = await updateProfile(formData);
-    if (result.success) {
-      toast.success('Profile updated');
-      setIsEditing(false);
-    } else {
-      toast.error(result.error || 'Failed to update profile.');
-    }
-    setIsSaving(false);
-  };
-
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setIsUploading(true);
-    try {
-      const fd = new FormData();
-      fd.append('avatar', file);
-      const res = await userApi.uploadAvatar(fd);
-      if (res.data.success) {
-        await fetchMe();
-        toast.success('Avatar updated');
-      }
-    } catch {
-      toast.error('Failed to upload avatar.');
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
-  if (!user) return <div className="flex items-center justify-center py-20"><LoadingSpinner size="lg" /></div>;
+  if (!user) {
+    return (
+      <Page narrow title="Your account">
+        <Skeleton className="h-64" />
+      </Page>
+    );
+  }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="mb-1 text-2xl font-bold text-[var(--ink-900)]">Profile</h1>
-        <p className="text-sm text-[var(--text-muted)]">Manage your account information</p>
-      </div>
-
-      <Card className="p-6">
-        <div className="flex flex-col items-center gap-6 sm:flex-row">
-          <div className="relative">
-            <div className="flex size-24 items-center justify-center overflow-hidden rounded-full bg-[var(--brand-gold-100)] text-2xl font-bold text-[var(--brand-gold-600)]">
-              {user.avatar ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={user.avatar} alt={user.name} className="size-full object-cover" />
-              ) : (
-                user.firstName?.charAt(0).toUpperCase()
-              )}
-            </div>
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
-              className="absolute right-0 bottom-0 flex size-8 cursor-pointer items-center justify-center rounded-full bg-[var(--brand-gold)] text-[var(--ink-900)] hover:opacity-80 disabled:opacity-50"
-            >
-              {isUploading ? <LoadingSpinner size="sm" /> : <Camera className="size-4" />}
-            </button>
-            <input ref={fileInputRef} type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
-          </div>
-
-          <div className="flex-1 text-center sm:text-left">
-            <h2 className="text-xl font-semibold text-[var(--ink-900)]">{user.name}</h2>
-            <p className="mt-1 text-sm text-[var(--text-muted)]">{user.email}</p>
-            <div className="mt-2 flex items-center justify-center gap-2 sm:justify-start">
-              <Badge tone="gold">{user.level}</Badge>
-              {user.role === 'admin' && <Badge tone="success">Admin</Badge>}
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      <Card className="p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-[var(--ink-900)]">Personal information</h2>
-          {!isEditing ? (
-            <Button variant="ghost" onClick={() => setIsEditing(true)}>Edit</Button>
-          ) : (
-            <div className="flex gap-2">
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setIsEditing(false);
-                  setFormData({ firstName: user.firstName, lastName: user.lastName, email: user.email, phone: user.phone || '', bio: user.bio || '', level: user.level });
-                }}
-              >
-                Cancel
-              </Button>
-              <Button onClick={handleSave} disabled={isSaving}>{isSaving ? 'Saving…' : 'Save'}</Button>
-            </div>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Input label="First name" disabled={!isEditing} value={formData.firstName} onChange={(e) => setFormData({ ...formData, firstName: e.target.value })} />
-          <Input label="Last name" disabled={!isEditing} value={formData.lastName} onChange={(e) => setFormData({ ...formData, lastName: e.target.value })} />
-          <Input label="Email" type="email" disabled={!isEditing} value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} />
-          <Input label="Phone" disabled={!isEditing} value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} placeholder="Not set" />
-          <div className="md:col-span-2">
-            <Select
-              label="Level"
-              disabled={!isEditing}
-              value={formData.level}
-              onChange={(e) => setFormData({ ...formData, level: e.target.value as 'beginner' | 'intermediate' | 'advanced' })}
-              options={[{ value: 'beginner', label: 'Beginner' }, { value: 'intermediate', label: 'Intermediate' }, { value: 'advanced', label: 'Advanced' }]}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5 md:col-span-2">
-            <span className="text-sm font-semibold text-[var(--ink-900)]">Bio</span>
-            <textarea
-              disabled={!isEditing}
-              value={formData.bio}
-              onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
-              placeholder="Tell us about yourself…"
-              rows={3}
-              className="w-full resize-none rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface-card)] px-3.5 py-2.5 text-sm text-[var(--ink-900)] outline-none focus:border-[var(--ink-900)] disabled:bg-[var(--surface-sunken)]"
-            />
-          </div>
-        </div>
-      </Card>
-
+    <Page narrow title="Your account">
+      <Photo user={user} />
+      <ul className="mt-8 grid border-t sm:grid-cols-2 sm:gap-x-10">
+        {LINKS.map((link) => (
+          <li key={link.href} className="border-b">
+            <Link href={link.href} className="flex min-h-13 items-center font-semibold text-(--ink-900) underline-offset-4 hover:underline">
+              {link.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Details key={user._id || user.id} user={user} />
       <SettingsPanel />
+      <section aria-labelledby="leave-title" className="mt-14">
+        <h2 id="leave-title" className="font-headline text-2xl font-bold tracking-tight text-(--ink-900) sm:text-3xl">
+          Log out or leave
+        </h2>
+        <div className="mt-5 flex flex-wrap items-center gap-x-8 gap-y-3">
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => {
+              logout();
+              router.push('/auth/login');
+            }}
+          >
+            Log out
+          </button>
+          <Link href="/delete-account" className="inline-flex min-h-11 items-center font-semibold text-(--danger-text) underline underline-offset-4">
+            Delete my account
+          </Link>
+        </div>
+      </section>
+    </Page>
+  );
+}
+
+function Photo({ user }: { user: User }) {
+  const fetchMe = useAuthStore((state) => state.fetchMe);
+  const input = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const upload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append('avatar', file);
+      await userApi.uploadAvatar(form);
+      await fetchMe();
+      toast.success('Photo changed');
+    } catch (error) {
+      toast.error(errorMessage(error, 'The photo was not uploaded. Please try again.'));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-5">
+      <Avatar person={user} size={88} />
+      <div className="min-w-0">
+        <p className="font-headline text-2xl leading-tight font-bold wrap-anywhere text-(--ink-900)">{displayName(user)}</p>
+        <p className="wrap-anywhere">{user.email}</p>
+        <input ref={input} type="file" accept="image/*" onChange={upload} hidden />
+        <button type="button" onClick={() => input.current?.click()} disabled={uploading} className="text-link mt-1 min-h-11">
+          {uploading ? 'Uploading' : 'Change photo'}
+        </button>
+      </div>
     </div>
+  );
+}
+
+function Details({ user }: { user: User }) {
+  const updateProfile = useAuthStore((state) => state.updateProfile);
+  const initial = {
+    firstName: user.firstName || '',
+    lastName: user.lastName || '',
+    email: user.email || '',
+    phone: user.phone || '',
+    bio: user.bio || '',
+    level: (user.level || 'beginner') as Level,
+  };
+  const [saved, setSaved] = useState(initial);
+  const [form, setForm] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const changed = (Object.keys(form) as Array<keyof typeof form>).some((key) => form[key] !== saved[key]);
+  const text = (name: Exclude<keyof typeof form, 'level' | 'bio'>) => ({
+    name,
+    value: form[name],
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [name]: event.target.value }),
+  });
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    const result = await updateProfile(form);
+    setSaving(false);
+    if (!result.success) {
+      setError(result.error || 'Your changes were not saved. Please try again.');
+      return;
+    }
+    setSaved(form);
+    toast.success('Changes saved');
+  };
+
+  return (
+    <section aria-labelledby="details-title" className="mt-14">
+      <h2 id="details-title" className="font-headline text-2xl font-bold tracking-tight text-(--ink-900) sm:text-3xl">
+        Your details
+      </h2>
+      <form onSubmit={save} className="mt-5 grid gap-5 sm:grid-cols-2">
+        <TextField label="First name" autoComplete="given-name" required {...text('firstName')} />
+        <TextField label="Last name" autoComplete="family-name" {...text('lastName')} />
+        <TextField label="Email" type="email" autoComplete="email" required {...text('email')} />
+        <TextField label="Phone (optional)" type="tel" autoComplete="tel" {...text('phone')} />
+        <div className="sm:col-span-2">
+          <SegmentedChoice label="Your level" name="level" choices={LEVELS} value={form.level} onChange={(level) => setForm({ ...form, level })} />
+        </div>
+        <div className="sm:col-span-2">
+          <label htmlFor="bio" className="mb-2 block font-semibold text-(--ink-900)">
+            About you (optional)
+          </label>
+          <textarea id="bio" rows={3} value={form.bio} onChange={(event) => setForm({ ...form, bio: event.target.value })} className="field" />
+        </div>
+        <div className="sm:col-span-2">
+          {error && (
+            <p role="alert" className="mb-4 font-semibold text-(--danger-text)">
+              {error}
+            </p>
+          )}
+          <button type="submit" disabled={!changed || saving} className="btn btn-gold max-sm:w-full">
+            {saving ? 'Saving' : 'Save changes'}
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }

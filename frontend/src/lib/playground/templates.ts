@@ -7,7 +7,7 @@ export const PYTHON_FILES = ['main.py'] as const;
 
 export const STARTERS: Record<string, string> = {
   'index.html':
-    '<!-- Edit HTML, CSS and JavaScript — the preview updates live. -->\n<h1>Hello, world!</h1>\n<p>Start building your page here.</p>\n<button id="greet">Say hi</button>',
+    '<!-- The preview changes as you type. -->\n<h1>Hello, world!</h1>\n<p>Start building your page here.</p>\n<button id="greet">Say hi</button>',
   'styles.css':
     'body {\n  font-family: system-ui, sans-serif;\n  padding: 24px;\n  color: #0E0E1A;\n}\n\nh1 {\n  color: #F2A900;\n}\n\nbutton {\n  padding: 8px 16px;\n  border-radius: 8px;\n  border: none;\n  background: #5B4FE8;\n  color: white;\n  cursor: pointer;\n}',
   'script.js':
@@ -31,20 +31,4 @@ export function fileLanguage(file: string): string {
   if (file.endsWith('.js')) return 'javascript';
   if (file.endsWith('.html')) return 'html';
   return 'plaintext';
-}
-
-export function fileLabel(file: string): string {
-  if (file === 'index.html') return 'HTML';
-  if (file === 'styles.css') return 'CSS';
-  if (file === 'script.js') return 'JS';
-  if (file === 'main.py') return 'Python';
-  return file;
-}
-
-export function fileIcon(file: string): string {
-  if (file.endsWith('.html')) return 'html';
-  if (file.endsWith('.css')) return 'css';
-  if (file.endsWith('.js')) return 'js';
-  if (file.endsWith('.py')) return 'py';
-  return 'file';
 }

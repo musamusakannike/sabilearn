@@ -81,15 +81,25 @@ export const usePlaygroundStore = create<PlaygroundState>((set, get) => ({
         merged = merged.map((p) => (p.localId === id ? { ...result.project, syncState: 'synced' } : p));
       }
 
-      const withState = merged.map((p) => ({
+      // The student may have edited while the requests ran. Anything newer than what was sent stays, and stays unsent.
+      const sentAt = new Map(merged.map((p) => [p.localId, Date.parse(p.updatedAt) || 0]));
+      const final = mergeProjects(loadProjects(), merged);
+      const editedSince = get()
+        .dirtyIds.filter((id) => {
+          const project = final.find((p) => p.localId === id);
+          return project && (Date.parse(project.updatedAt) || 0) > (sentAt.get(id) ?? -1);
+        });
+      const waiting = [...new Set([...stillDirty, ...editedSince])];
+
+      const withState = final.map((p) => ({
         ...p,
-        syncState: (stillDirty.includes(p.localId) ? 'pending' : p.id ? 'synced' : 'local') as PlaygroundProject['syncState'],
+        syncState: (waiting.includes(p.localId) ? 'pending' : p.id ? 'synced' : 'local') as PlaygroundProject['syncState'],
       }));
 
-      persist(withState, stillDirty);
+      persist(withState, waiting);
       set({
         projects: withState.filter((p) => !p.deletedAt),
-        dirtyIds: stillDirty,
+        dirtyIds: waiting,
         lastConflict: conflict,
       });
     } finally {

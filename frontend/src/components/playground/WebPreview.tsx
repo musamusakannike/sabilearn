@@ -1,86 +1,66 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { RefreshCw, ExternalLink } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 
-interface Props {
-  html: string;
-  css: string;
-  js: string;
+const UPDATE_AFTER_MS = 500;
+const MAX_LOGS = 100;
+
+/** Runs inside the preview. Passes console output and errors to the page around it. */
+const REPORTER = `(function(){
+var send=function(level,parts){parent.postMessage({type:'preview-console',level:level,message:parts.map(function(p){try{return typeof p==='string'?p:p instanceof Error?String(p):JSON.stringify(p)||String(p)}catch(e){return String(p)}}).join(' ')},'*')};
+['log','info','warn','error'].forEach(function(level){var old=console[level];console[level]=function(){send(level,[].slice.call(arguments));old.apply(console,arguments)}});
+window.addEventListener('error',function(e){send('error',[e.message])});
+window.addEventListener('unhandledrejection',function(e){send('error',[String(e.reason)])});
+})()`;
+
+const buildPage = (files: Record<string, string>) => {
+  const css = (files['styles.css'] ?? '').replace(/<\/style/gi, '<\\/style');
+  const js = (files['script.js'] ?? '').replace(/<\/script/gi, '<\\/script');
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>${REPORTER}</script><style>${css}</style></head><body>${files['index.html'] ?? ''}<script>${js}</script></body></html>`;
+};
+
+interface Log {
+  level: string;
+  message: string;
 }
 
-export default function WebPreview({ html, css, js }: Props) {
-  const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [key, setKey] = useState(0);
-
-  const srcDoc = `<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><style>${css}</style></head><body>${html}<script>${js}<\/script></body></html>`;
-
-  // Capture console from iframe
-  const [logs, setLogs] = useState<string[]>([]);
+/** `runs` goes up each time the student presses Run, which starts the page again. */
+export default function WebPreview({ files, runs }: { files: Record<string, string>; runs: number }) {
+  const [settled, setSettled] = useState(files);
 
   useEffect(() => {
-    const handler = (e: MessageEvent) => {
-      if (e.data?.type === 'preview-console') {
-        setLogs((prev) => [...prev.slice(-100), `[log] ${e.data.message}`]);
-      }
+    const timer = setTimeout(() => setSettled(files), UPDATE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [files]);
+
+  const page = buildPage(settled);
+  return <PreviewFrame key={`${runs}:${page}`} page={page} />;
+}
+
+function PreviewFrame({ page }: { page: string }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [logs, setLogs] = useState<Log[]>([]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frame.current?.contentWindow || event.data?.type !== 'preview-console') return;
+      setLogs((previous) => [...previous, { level: String(event.data.level), message: String(event.data.message) }].slice(-MAX_LOGS));
     };
-    window.addEventListener('message', handler);
-    return () => window.removeEventListener('message', handler);
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
   }, []);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--line)] bg-white">
-      <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--surface-sunken)]/50 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-[#FF5F56]" />
-            <span className="size-2.5 rounded-full bg-[#FFBD2E]" />
-            <span className="size-2.5 rounded-full bg-[#27C93F]" />
-          </div>
-          <span className="ml-2 text-[11px] font-medium tracking-wide text-[var(--ink-500)] uppercase">Preview</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => setKey((k) => k + 1)}
-            className="rounded p-1.5 text-[var(--ink-500)] hover:bg-white hover:text-[var(--ink-900)]"
-            title="Reload preview"
-          >
-            <RefreshCw className="size-3.5" />
-          </button>
-          <button
-            onClick={() => {
-              if (!iframeRef.current) return;
-              const w = window.open();
-              if (w) {
-                w.document.write(srcDoc);
-                w.document.close();
-              }
-            }}
-            className="rounded p-1.5 text-[var(--ink-500)] hover:bg-white hover:text-[var(--ink-900)]"
-            title="Open in new tab"
-          >
-            <ExternalLink className="size-3.5" />
-          </button>
-        </div>
-      </div>
-
-      <div className="relative flex-1 bg-white">
-        <iframe
-          key={key}
-          ref={iframeRef}
-          title="Web preview"
-          sandbox="allow-scripts allow-modals"
-          srcDoc={srcDoc}
-          className="absolute inset-0 size-full border-0 bg-white"
-        />
-      </div>
-
+    <div className="flex h-full flex-col bg-white">
+      <iframe ref={frame} title="Preview of your page" sandbox="allow-scripts allow-modals allow-forms" srcDoc={page} className="min-h-0 w-full flex-1 bg-white" />
       {logs.length > 0 && (
-        <div className="max-h-28 overflow-auto border-t border-[var(--line)] bg-[#F8F8F6] px-3 py-2 font-mono text-xs leading-5 text-[var(--ink-700)]">
-          {logs.map((l, i) => (
-            <div key={i}>{l}</div>
+        <section aria-label="Console" tabIndex={0} className="on-ink max-h-40 shrink-0 overflow-auto bg-(--ink-900) px-4 py-3 font-mono text-[15px] leading-6 text-white">
+          {logs.map((log, index) => (
+            <p key={index} className={`break-words whitespace-pre-wrap ${log.level === 'error' ? 'text-(--brand-gold)' : ''}`}>
+              {log.message}
+            </p>
           ))}
-        </div>
+        </section>
       )}
     </div>
   );

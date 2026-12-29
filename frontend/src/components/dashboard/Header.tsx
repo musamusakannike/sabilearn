@@ -85,7 +85,7 @@ export default function Header() {
           >
             <Bell className="size-5" aria-hidden />
             {unreadCount > 0 && (
-              <span aria-hidden="true" className="absolute top-0.5 right-0 grid h-5 min-w-5 place-items-center rounded-full bg-(--brand-violet) px-1 text-xs font-bold text-white">
+              <span aria-hidden="true" className="absolute top-1 right-1 grid h-5 min-w-5 place-items-center rounded-full bg-(--brand-violet) px-1 text-xs font-bold text-white">
                 {unreadCount > 9 ? '9+' : unreadCount}
               </span>
             )}

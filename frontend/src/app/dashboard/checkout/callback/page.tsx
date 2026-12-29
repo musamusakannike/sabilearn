@@ -1,112 +1,102 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { CheckCircle2, XCircle, Clock } from 'lucide-react';
 import { paymentApi } from '@/lib/api';
 import { VerifyResponse } from '@/lib/types';
-import Card from '@/components/ui/Card';
-import Button from '@/components/ui/Button';
-import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import { useLoad } from '@/lib/useLoad';
+import Page from '@/components/app/Page';
+import { ErrorState, Skeleton } from '@/components/app/States';
 
-function CheckoutCallbackContent() {
-  const searchParams = useSearchParams();
-  const reference = searchParams.get('reference') || searchParams.get('trxref');
-  const [result, setResult] = useState<VerifyResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+const CHECK_AGAIN_MS = 5000;
 
+const SUPPORT = (
+  <a href="mailto:info@sabilearn.online" className="text-link">
+    info@sabilearn.online
+  </a>
+);
+
+function Payment({ reference }: { reference: string }) {
+  const { data, failure, reload } = useLoad(useCallback(async () => (await paymentApi.verify(reference)).data.data as VerifyResponse, [reference]));
+  const pending = data !== null && data.status !== 'success' && data.status !== 'failed';
+
+  // Transfers can take a minute to arrive, so keep asking while this page is open.
   useEffect(() => {
-    if (!reference) return;
-    (async () => {
-      try {
-        const res = await paymentApi.verify(reference);
-        setResult(res.data.data);
-      } catch (e) {
-        const message = (e as { response?: { data?: { message?: string } } }).response?.data?.message;
-        setError(message || 'Could not confirm payment status.');
-      } finally {
-        setIsLoading(false);
-      }
-    })();
-  }, [reference]);
+    if (!pending) return;
+    const timer = setInterval(reload, CHECK_AGAIN_MS);
+    return () => clearInterval(timer);
+  }, [pending, reload]);
 
-  if (!reference) {
+  const courses = (label: string, gold: boolean) => (
+    <Link href="/dashboard/courses" className={`btn mt-7 ${gold ? 'btn-gold' : 'btn-outline'}`}>
+      {label}
+    </Link>
+  );
+
+  if (failure !== null && !data) {
     return (
-      <div className="mx-auto max-w-md py-16">
-        <Card className="p-8 text-center">
-          <XCircle className="mx-auto mb-4 size-12 text-[var(--danger)]" />
-          <h1 className="text-lg font-semibold text-[var(--ink-900)]">Something went wrong</h1>
-          <p className="mt-2 text-sm text-[var(--text-muted)]">Missing payment reference.</p>
-          <Link href="/dashboard/courses" className="mt-6 block">
-            <Button fullWidth variant="secondary">
-              Back to courses
-            </Button>
-          </Link>
-        </Card>
-      </div>
+      <Page narrow title="We could not check your payment">
+        <ErrorState title="No answer from the server" onRetry={reload}>
+          If money left your account, do not pay again. Email {SUPPORT} with this reference: {reference}
+        </ErrorState>
+      </Page>
     );
   }
-
+  if (!data) {
+    return (
+      <Page narrow title="Checking your payment">
+        <div role="status">
+          <span className="sr-only">Checking</span>
+          <Skeleton className="h-24" />
+        </div>
+      </Page>
+    );
+  }
+  if (data.status === 'success') {
+    return (
+      <Page narrow title="Payment received" intro={data.type === 'subscription' ? 'You now have all-access. Every paid course is open.' : 'The course is yours. It is open now.'}>
+        {courses('Go to courses', true)}
+      </Page>
+    );
+  }
+  if (pending) {
+    return (
+      <Page narrow title="Waiting for your payment" intro="Your bank has not confirmed it yet. We check every few seconds, and you can also leave this page and come back.">
+        <p>
+          Taking more than a few minutes? Email {SUPPORT} with this reference: <span className="font-semibold wrap-anywhere text-(--ink-900)">{reference}</span>
+        </p>
+        {courses('Go to courses', false)}
+      </Page>
+    );
+  }
   return (
-    <div className="mx-auto max-w-md py-16">
-      <Card className="p-8 text-center">
-        {isLoading ? (
-          <>
-            <LoadingSpinner size="lg" />
-            <p className="mt-4 text-sm text-[var(--text-muted)]">Confirming your payment…</p>
-          </>
-        ) : error || !result ? (
-          <>
-            <XCircle className="mx-auto mb-4 size-12 text-[var(--danger)]" />
-            <h1 className="text-lg font-semibold text-[var(--ink-900)]">Something went wrong</h1>
-            <p className="mt-2 text-sm text-[var(--text-muted)]">{error}</p>
-          </>
-        ) : result.status === 'success' ? (
-          <>
-            <CheckCircle2 className="mx-auto mb-4 size-12 text-[var(--success)]" />
-            <h1 className="text-lg font-semibold text-[var(--ink-900)]">Payment successful</h1>
-            <p className="mt-2 text-sm text-[var(--text-muted)]">
-              {result.type === 'subscription'
-                ? "You now have all-access. It may take a few seconds to reflect if you check right away."
-                : 'This course is now unlocked.'}
-            </p>
-          </>
-        ) : result.status === 'pending' ? (
-          <>
-            <Clock className="mx-auto mb-4 size-12 text-[var(--warning)]" />
-            <h1 className="text-lg font-semibold text-[var(--ink-900)]">Payment pending</h1>
-            <p className="mt-2 text-sm text-[var(--text-muted)]">We&apos;re still waiting for confirmation. This page will update shortly — you can also check back later.</p>
-          </>
-        ) : (
-          <>
-            <XCircle className="mx-auto mb-4 size-12 text-[var(--danger)]" />
-            <h1 className="text-lg font-semibold text-[var(--ink-900)]">Payment failed</h1>
-            <p className="mt-2 text-sm text-[var(--text-muted)]">Your payment wasn&apos;t completed. No charge should have been made.</p>
-          </>
-        )}
+    <Page narrow title="The payment did not go through" intro="Nothing was unlocked. If money left your account, email us before paying again.">
+      <p>
+        {SUPPORT}, with this reference: <span className="font-semibold wrap-anywhere text-(--ink-900)">{reference}</span>
+      </p>
+      {courses('Back to courses', false)}
+    </Page>
+  );
+}
 
-        <Link href="/dashboard/courses" className="mt-6 block">
-          <Button fullWidth variant={result?.status === 'success' ? 'primary' : 'secondary'}>
-            Back to courses
-          </Button>
-        </Link>
-      </Card>
-    </div>
+function Callback() {
+  const params = useSearchParams();
+  const reference = params.get('reference') || params.get('trxref');
+  if (reference) return <Payment reference={reference} />;
+  return (
+    <Page narrow title="There is no payment to check" intro="This page opens after you pay.">
+      <Link href="/dashboard/courses" className="btn btn-gold">
+        Go to courses
+      </Link>
+    </Page>
   );
 }
 
 export default function CheckoutCallbackPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex items-center justify-center py-20">
-          <LoadingSpinner size="lg" />
-        </div>
-      }
-    >
-      <CheckoutCallbackContent />
+    <Suspense>
+      <Callback />
     </Suspense>
   );
 }

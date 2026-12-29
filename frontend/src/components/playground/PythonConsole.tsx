@@ -1,66 +1,50 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { Terminal, Trash2, Copy } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 
-interface Props {
+export interface PythonOutput {
   stdout: string;
   stderr: string;
-  status: string;
-  running: boolean;
-  onClear?: () => void;
 }
 
-export default function PythonConsole({ stdout, stderr, status, running, onClear }: Props) {
-  const ref = useRef<HTMLDivElement>(null);
-
+export default function PythonConsole({ output, status }: { output: PythonOutput | null; status: string }) {
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
-  }, [stdout, stderr]);
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [output]);
 
-  const empty = !stdout && !stderr;
-  const fullOutput = `${stdout}${stderr ? '\n' + stderr : ''}`;
+  const text = output ? [output.stdout, output.stderr].filter(Boolean).join('\n') : '';
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success('Output copied');
+    } catch {
+      toast.error('Your browser blocked copying. Select the text instead.');
+    }
+  };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--line)] bg-[#0E0E1A]">
-      <div className="flex items-center justify-between border-b border-white/10 bg-[#1A1A2E] px-3 py-2">
-        <div className="flex items-center gap-2 text-xs font-medium text-white/70">
-          <Terminal className="size-3.5" />
-          Console
-          {running && <span className="ml-2 inline-flex items-center gap-1.5 text-[var(--brand-gold)]"><span className="size-2 animate-pulse rounded-full bg-[var(--brand-gold)]" /> Running</span>}
-          {!running && status && <span className="ml-2 text-white/40">· {status}</span>}
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => {
-              if (!fullOutput) return;
-              navigator.clipboard.writeText(fullOutput);
-              toast.success('Copied output');
-            }}
-            className="rounded p-1.5 text-white/50 hover:bg-white/10 hover:text-white"
-            title="Copy output"
-          >
-            <Copy className="size-3.5" />
+    <div className="on-ink flex h-full flex-col bg-(--ink-900) text-white">
+      <div className="flex min-h-12 shrink-0 items-center justify-between gap-4 border-b px-4 [--rule:var(--ink-700)]">
+        <h2 className="font-semibold">Output</h2>
+        <p role="status" className="ml-auto">
+          {status}
+        </p>
+        {text && (
+          <button type="button" onClick={copy} className="min-h-11 font-semibold underline underline-offset-4">
+            Copy
           </button>
-          <button
-            onClick={onClear}
-            className="rounded p-1.5 text-white/50 hover:bg-white/10 hover:text-white"
-            title="Clear"
-          >
-            <Trash2 className="size-3.5" />
-          </button>
-        </div>
+        )}
       </div>
-
-      <div ref={ref} className="flex-1 overflow-auto p-4 font-mono text-[13px] leading-6">
-        {empty ? (
-          <div className="text-sm text-white/30">Output will appear here once you run your code. Press <span className="rounded bg-white/10 px-1.5 py-0.5 font-medium text-white/60">Run</span> or <span className="rounded bg-white/10 px-1.5 py-0.5 font-medium text-white/60">Ctrl + Enter</span>.</div>
-        ) : (
+      <div ref={box} tabIndex={0} role="region" aria-label="Program output" className="min-h-0 flex-1 overflow-auto p-4 font-mono text-[15px] leading-6">
+        {text ? (
           <>
-            {!!stdout && <pre className="whitespace-pre-wrap break-words text-[#EDEDF5]">{stdout}</pre>}
-            {!!stderr && <pre className="mt-2 whitespace-pre-wrap break-words text-[#FF8A8F]">{stderr}</pre>}
+            {output?.stdout && <pre className="break-words whitespace-pre-wrap">{output.stdout}</pre>}
+            {output?.stderr && <pre className="mt-2 break-words whitespace-pre-wrap text-(--brand-gold)">{output.stderr}</pre>}
           </>
+        ) : (
+          <p className="font-text">{output ? 'The program finished and printed nothing.' : 'Run your code to see what it prints.'}</p>
         )}
       </div>
     </div>

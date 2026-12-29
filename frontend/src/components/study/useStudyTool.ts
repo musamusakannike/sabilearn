@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { aiApi, StudyToolAllowance, studyToolsApi } from '@/lib/api';
-import { errorMessage } from '@/lib/person';
+import { errorMessage, ReadableError } from '@/lib/person';
 import { AiHistoryItem } from '@/lib/types';
 
 export type ToolKind = 'summarize' | 'qa';
@@ -49,7 +49,7 @@ export function useStudyTool(kind: ToolKind) {
     };
     try {
       const { end } = kind === 'summarize' ? await studyToolsApi.summarize(text, onChunk, current.signal) : await studyToolsApi.ask(text, context, onChunk, current.signal);
-      if (!end) throw new Error('The answer was cut off. Please try again.');
+      if (!end) throw new ReadableError('The answer was cut off. Please try again.');
       if (end.allowance) setAllowance((previous) => ({ ...previous, ...end.allowance! }));
       void loadHistory();
     } catch (reason) {

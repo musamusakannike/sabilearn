@@ -1,91 +1,83 @@
 'use client';
 
-import { useEffect, useRef, useImperativeHandle, forwardRef } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 
 export interface PyodideRunnerHandle {
   run: (code: string) => void;
 }
 
 interface Props {
-  onStatus?: (status: string) => void;
+  onStatus?: (status: 'loading' | 'ready' | 'running' | 'finished' | 'error') => void;
   onResult?: (result: { stdout: string; stderr: string; ok: boolean }) => void;
-  onReady?: () => void;
 }
 
-const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js';
+interface Pyodide {
+  setStdout: (options: { batched: (text: string) => void }) => void;
+  setStderr: (options: { batched: (text: string) => void }) => void;
+  loadPackagesFromImports: (code: string) => Promise<unknown>;
+  runPythonAsync: (code: string) => Promise<unknown>;
+}
+
 const PYODIDE_INDEX = 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/';
+const PYODIDE_URL = `${PYODIDE_INDEX}pyodide.js`;
 
-const PyodideRunner = forwardRef<PyodideRunnerHandle, Props>(function PyodideRunner({ onStatus, onResult, onReady }, ref) {
-  const pyodideRef = useRef<any>(null);
-  const loadingRef = useRef<Promise<any> | null>(null);
-  const readyRef = useRef(false);
+const loader = () => (window as unknown as { loadPyodide?: (options: { indexURL: string }) => Promise<Pyodide> }).loadPyodide;
 
-  const ensurePyodide = async () => {
-    if (pyodideRef.current) return pyodideRef.current;
-    if (loadingRef.current) return loadingRef.current;
-
-    onStatus?.('loading');
-    loadingRef.current = new Promise(async (resolve, reject) => {
-      try {
-        // Load script
-        if (!document.querySelector(`script[src="${PYODIDE_URL}"]`)) {
-          await new Promise<void>((res, rej) => {
-            const s = document.createElement('script');
-            s.src = PYODIDE_URL;
-            s.onload = () => res();
-            s.onerror = () => rej(new Error('Failed to load Pyodide'));
-            document.head.appendChild(s);
-          });
-        }
-        // @ts-ignore
-        const py = await (window as any).loadPyodide({ indexURL: PYODIDE_INDEX });
-        pyodideRef.current = py;
-        readyRef.current = true;
-        onReady?.();
-        onStatus?.('ready');
-        resolve(py);
-      } catch (e) {
-        loadingRef.current = null;
-        reject(e);
-      }
+async function loadRuntime(): Promise<Pyodide> {
+  if (!loader()) {
+    await new Promise<void>((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = PYODIDE_URL;
+      script.onload = () => resolve();
+      script.onerror = () => {
+        script.remove();
+        reject(new Error('Python did not load. Check your connection, then run again.'));
+      };
+      document.head.appendChild(script);
     });
-    return loadingRef.current;
-  };
+  }
+  return loader()!({ indexURL: PYODIDE_INDEX });
+}
+
+/** Runs Python in the browser. Starts loading the runtime straight away, so the first run waits less. */
+const PyodideRunner = forwardRef<PyodideRunnerHandle, Props>(function PyodideRunner({ onStatus, onResult }, ref) {
+  const runtime = useRef<Promise<Pyodide> | null>(null);
+
+  const ensure = useCallback(() => {
+    runtime.current ??= loadRuntime().catch((error) => {
+      runtime.current = null;
+      throw error;
+    });
+    return runtime.current;
+  }, []);
+
+  useEffect(() => {
+    // A failure here is shown when the student presses Run.
+    ensure().catch(() => {});
+  }, [ensure]);
 
   useImperativeHandle(ref, () => ({
-    run: async (code: string) => {
+    run: async (code) => {
       let stdout = '';
       let stderr = '';
-      onStatus?.('running');
+      let ok = true;
       try {
-        const py = await ensurePyodide();
-        py.setStdout({ batched: (s: string) => (stdout += s + '\n') });
-        py.setStderr({ batched: (s: string) => (stderr += s + '\n') });
-        // Try to preload packages from imports for nicer UX
-        try {
-          await py.loadPackagesFromImports(code);
-        } catch {
-          // ignore preload failure, run anyway
-        }
-        await py.runPythonAsync(code || '');
-        onResult?.({ stdout, stderr, ok: true });
-        onStatus?.('finished');
-      } catch (err: any) {
-        const msg = String(err?.message ?? err);
-        stderr += (stderr ? '\n' : '') + msg + '\n';
-        onResult?.({ stdout, stderr, ok: false });
-        onStatus?.('error');
+        onStatus?.('loading');
+        const python = await ensure();
+        onStatus?.('running');
+        python.setStdout({ batched: (text) => (stdout += `${text}\n`) });
+        python.setStderr({ batched: (text) => (stderr += `${text}\n`) });
+        // A package that cannot be fetched shows up as an import error when the code runs.
+        await python.loadPackagesFromImports(code).catch(() => {});
+        await python.runPythonAsync(code);
+      } catch (error) {
+        ok = false;
+        stderr += `${stderr ? '\n' : ''}${error instanceof Error ? error.message : String(error)}\n`;
       }
+      onResult?.({ stdout, stderr, ok });
+      onStatus?.(ok ? 'finished' : 'error');
     },
   }));
-
-  // Warmup on mount: start loading in background, but don't block
-  useEffect(() => {
-    void ensurePyodide().catch(() => {
-      // silent
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   return null;
 });

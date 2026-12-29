@@ -9,6 +9,9 @@ export function initials(person: Named): string {
   return ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
 }
 
+/** An error whose message was written for students. */
+export class ReadableError extends Error {}
+
 /** The server's own message when it sent one, otherwise the fallback. */
 export const errorMessage = (error: unknown, fallback: string): string =>
-  (error as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;
+  error instanceof ReadableError ? error.message : (error as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;

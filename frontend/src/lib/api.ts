@@ -1,3 +1,4 @@
+import { ReadableError } from './person';
 import axios from 'axios';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
@@ -296,7 +297,7 @@ async function streamAi(
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    throw new Error(errorData?.message || `AI request failed with status ${response.status}`);
+    throw errorData?.message ? new ReadableError(errorData.message) : new Error(`AI request failed with status ${response.status}`);
   }
 
   if (!response.body) {
@@ -327,7 +328,7 @@ async function streamAi(
         } catch {
           continue; // ignore partial JSON chunks
         }
-        if (parsed.error) throw new Error(parsed.error);
+        if (parsed.error) throw new ReadableError(parsed.error);
         if (parsed.done) end = parsed;
         if (parsed.chunk) {
           accumulated += parsed.chunk;
