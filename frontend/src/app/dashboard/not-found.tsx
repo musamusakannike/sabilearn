@@ -1,47 +1,19 @@
-import React from 'react';
 import Link from 'next/link';
-import { Compass, BookOpen, LayoutDashboard, Sparkles, Bot } from 'lucide-react';
-import Button from '@/components/ui/Button';
+import Page from '@/components/app/Page';
+import { LizardAsleep } from '@/components/landing/art/Lizard';
 
 export default function DashboardNotFound() {
   return (
-    <div className="mx-auto flex max-w-2xl flex-col items-center justify-center py-16 text-center">
-      <div className="mb-6 inline-flex size-14 items-center justify-center rounded-[var(--radius-xl)] bg-[var(--brand-gold-100)] text-[var(--brand-gold-600)] shadow-[var(--shadow-xs)]">
-        <Compass className="size-7 stroke-[1.8]" />
-      </div>
-
-      <div className="mb-1 font-[var(--font-display)] text-4xl font-bold tracking-[var(--tracking-tight)] text-[var(--ink-900)]">
-        404
-      </div>
-
-      <h1 className="mb-2 text-2xl font-[var(--font-display)] font-bold tracking-[var(--tracking-tight)] text-[var(--ink-900)] sm:text-3xl">
-        Item not found
-      </h1>
-
-      <p className="mb-8 max-w-md text-sm leading-[var(--leading-relaxed)] text-[var(--text-muted)]">
-        The course, lesson, quiz, or resource you were looking for is unavailable or has been removed.
-      </p>
-
-      <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
-        <Link href="/dashboard/courses">
-          <Button size="md">
-            <BookOpen className="size-4 stroke-[2]" />
-            Browse all courses
-          </Button>
+    <Page narrow title="There is no page here" intro="The link may be old, or the course may have been removed.">
+      <div className="flex flex-wrap items-center gap-6">
+        <Link href="/dashboard" className="btn btn-gold">
+          Go to Home
         </Link>
-        <Link href="/dashboard">
-          <Button size="md" variant="secondary">
-            <LayoutDashboard className="size-4 stroke-[2]" />
-            Dashboard home
-          </Button>
-        </Link>
-        <Link href="/dashboard/ai">
-          <Button size="md" variant="ghost">
-            <Bot className="size-4 stroke-[2]" />
-            AI tools
-          </Button>
+        <Link href="/dashboard/courses" className="text-link text-(--ink-900)">
+          See the courses
         </Link>
       </div>
-    </div>
+      <LizardAsleep className="mt-12 w-full max-w-md" />
+    </Page>
   );
 }
