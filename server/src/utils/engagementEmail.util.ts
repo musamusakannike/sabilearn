@@ -45,7 +45,7 @@ function wrapEmail({
       .email-card { width: 100% !important; border-radius: 16px !important; }
       .email-header { padding: 24px 20px 16px 20px !important; }
       .email-body { padding: 0 20px 28px 20px !important; }
-      .cta-btn { display: block !important; width: 100% !important; text-align: center !important; }
+      .cta-btn { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; }
     }
   </style>
 </head>
@@ -559,3 +559,16 @@ export const LEARN_URL = (courseId: string, topicId: string) =>
   `${HOME_URL}/dashboard/courses/${courseId}/topics/${topicId}/learn`;
 export const DASHBOARD_URL = `${HOME_URL}/dashboard`;
 export const COURSES_URL = `${HOME_URL}/dashboard/courses`;
+
+export function passwordResetHtml({ firstName, url }: { firstName?: string; url: string }): string {
+  return wrapEmail({
+    title: 'Set a new SabiLearn password',
+    preheader: 'This link works once and lasts one hour.',
+    bodyHtml: `
+              <h1 style="margin: 0 0 16px 0; font-size: 24px; line-height: 1.25; font-weight: 800; color: #0E0E1A;">Set a new password</h1>
+              <p style="margin: 0 0 12px 0; font-size: 16px; line-height: 1.6;">Hi ${escapeHtml(firstName || 'there')},</p>
+              <p style="margin: 0; font-size: 16px; line-height: 1.6;">Someone asked to reset the password for your SabiLearn account. If it was you, use the button below. The link works once and lasts one hour.</p>
+              ${ctaButton(url, 'Set a new password')}
+              <p style="margin: 24px 0 0 0; font-size: 14px; line-height: 1.6;">If it was not you, ignore this email. Your password stays the same.</p>`,
+  });
+}

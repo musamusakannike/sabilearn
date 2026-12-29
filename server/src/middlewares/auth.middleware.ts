@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
-import { verifyToken } from '../utils/token.util';
+import { isSessionCurrent, verifyToken } from '../utils/token.util';
 import User, { IUser, ClientPlatform } from '../models/user.model';
 
 export interface AuthenticatedRequest extends Request {
@@ -69,6 +69,11 @@ export const protect = async (
 
       if (!user) {
         res.status(401).json({ success: false, message: 'User associated with this token not found.' });
+        return;
+      }
+
+      if (!isSessionCurrent(decoded.iat, user.passwordChangedAt)) {
+        res.status(401).json({ success: false, message: 'Your password was changed. Please log in again.' });
         return;
       }
 
@@ -167,7 +172,7 @@ export const optionalAuth = async (
       try {
         const decoded = verifyToken(token);
         const user = await User.findById(decoded.id);
-        if (user) {
+        if (user && isSessionCurrent(decoded.iat, user.passwordChangedAt)) {
           req.user = user;
           recordClientActivity(req, user);
         }

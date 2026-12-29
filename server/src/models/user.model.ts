@@ -30,6 +30,11 @@ export type ClientPlatform = 'web' | 'ios' | 'android';
 export interface IUser extends Document {
   email: string;
   password?: string;
+  /** SHA-256 of the emailed reset token. The token itself is never stored. */
+  passwordResetHash?: string;
+  passwordResetExpiresAt?: Date;
+  /** Sessions issued before this moment are refused. */
+  passwordChangedAt?: Date;
   name: string;
   firstName: string;
   lastName: string;
@@ -89,6 +94,17 @@ const UserSchema: Schema = new Schema<IUser>(
     password: {
       type: String,
       select: false,
+    },
+    passwordResetHash: {
+      type: String,
+      select: false,
+    },
+    passwordResetExpiresAt: {
+      type: Date,
+      select: false,
+    },
+    passwordChangedAt: {
+      type: Date,
     },
     name: {
       type: String,

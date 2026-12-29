@@ -68,6 +68,24 @@ export const validateForgotPassword = (req: Request, res: Response, next: NextFu
   next();
 };
 
+export const validateResetPassword = (req: Request, res: Response, next: NextFunction): void => {
+  const { token, password } = req.body;
+  let message = '';
+
+  if (typeof token !== 'string' || !token) {
+    message = 'This link is not complete. Open it again from the email.';
+  } else if (typeof password !== 'string' || password.length < 8) {
+    message = 'Password must be at least 8 characters long.';
+  }
+
+  if (message) {
+    res.status(400).json({ success: false, message });
+    return;
+  }
+
+  next();
+};
+
 export const validateRequestAccountDeletion = (req: Request, res: Response, next: NextFunction): void => {
   const { email } = req.body;
   const errors: string[] = [];

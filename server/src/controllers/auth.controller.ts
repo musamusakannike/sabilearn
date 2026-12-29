@@ -6,6 +6,7 @@ import { generateToken } from '../utils/token.util';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { sendEmail } from '../utils/email.util';
 import { sendWelcomeNotification } from '../services/notification.service';
+import { requestPasswordReset, setPasswordWithToken } from '../services/passwordReset.service';
 
 /**
  * Register a new user
@@ -323,7 +324,7 @@ export const appleAuth = async (
 };
 
 /**
- * Forgot password — sends a Firebase password reset link via email
+ * Forgot password: emails a one-time link. The answer is the same whether or not the account exists.
  */
 export const forgotPassword = async (
   req: Request,
@@ -338,25 +339,29 @@ export const forgotPassword = async (
       return;
     }
 
-    const user = await User.findOne({ email });
-    if (!user) {
-      res.status(200).json({ success: true, message: 'If an account exists for that email, a password reset link has been sent.' });
-      return;
-    }
-
-    const link = await getAuth().generatePasswordResetLink(email);
-
-    try {
-      await sendEmail({
-        to: email,
-        subject: 'Reset your SabiLearn password',
-        html: `<p>You requested a password reset for your SabiLearn account.</p><p>Click <a href="${link}">here</a> to reset your password.</p><p>If you didn't request this, you can safely ignore this email.</p>`,
-      });
-    } catch (emailError) {
-      console.error('Failed to send password reset email:', emailError);
-    }
+    await requestPasswordReset(email);
 
     res.status(200).json({ success: true, message: 'If an account exists for that email, a password reset link has been sent.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Set a new password using the token from the emailed link
+ */
+export const resetPassword = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { token, password } = req.body;
+    if (!(await setPasswordWithToken(token, password))) {
+      res.status(400).json({ success: false, message: 'This link has expired or was already used. Ask for a new one.' });
+      return;
+    }
+    res.status(200).json({ success: true, message: 'Your password has been changed.' });
   } catch (error) {
     next(error);
   }

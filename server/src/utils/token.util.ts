@@ -9,6 +9,13 @@ export const generateToken = (payload: { id: string; role: string }): string => 
   });
 };
 
+/** False for a session that was issued before the account's password was last reset. */
+export const isSessionCurrent = (issuedAt: number | undefined, passwordChangedAt?: Date | null): boolean => {
+  if (!passwordChangedAt) return true;
+  // JWTs store whole seconds, so compare in seconds.
+  return (issuedAt ?? 0) >= Math.floor(passwordChangedAt.getTime() / 1000);
+};
+
 export const verifyToken = (token: string): any => {
   return jwt.verify(token, JWT_SECRET);
 };
