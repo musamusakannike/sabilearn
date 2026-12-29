@@ -18,7 +18,11 @@ export default function Tabs<T extends string>({ label, value, onChange, items }
           key={item.value}
           type="button"
           aria-pressed={value === item.value}
-          onClick={() => onChange(item.value)}
+          onClick={(event) => {
+            onChange(item.value);
+            // On a phone the last tabs can be half off the edge.
+            event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }}
           className={`min-h-12 shrink-0 border-b-[3px] font-semibold transition-colors duration-100 ${
             value === item.value ? 'text-(--ink-900) [--rule:var(--brand-violet)]' : 'text-(--ink-700) [--rule:transparent] hover:text-(--ink-900)'
           }`}

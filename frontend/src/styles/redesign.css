@@ -27,6 +27,11 @@
   outline-offset: 3px;
 }
 
+/* Headings only get focus from scripts, so screen readers announce the new screen. */
+.redesign :is(h1, h2, h3)[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
 .on-violet,
 .on-ink {
   --focus: var(--brand-gold);

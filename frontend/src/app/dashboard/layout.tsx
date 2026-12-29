@@ -41,7 +41,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {!hideFrame && <Header />}
           {/* Admin keeps its old look until its own redesign, so it stays outside .redesign. */}
-          <main className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto ${isAdmin ? 'font-sans' : 'redesign font-text'} ${edgeToEdge ? '' : 'px-4 sm:px-6 lg:px-10'}`}>
+          <main className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto ${isAdmin ? 'py-6 font-sans max-lg:pt-0' : 'redesign font-text'} ${edgeToEdge ? '' : 'px-4 sm:px-6 lg:px-10'}`}>
             {isAdmin && <AdminTabs pathname={pathname} />}
             {children}
           </main>
@@ -55,7 +55,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 /** The sidebar is desktop only, so admins on a phone get their pages here. */
 function AdminTabs({ pathname }: { pathname: string }) {
   return (
-    <nav aria-label="Admin" className="no-scrollbar -mx-4 flex gap-5 overflow-x-auto border-b px-4 sm:-mx-6 sm:px-6 lg:hidden">
+    <nav aria-label="Admin" className="no-scrollbar -mx-4 mb-6 flex gap-5 overflow-x-auto border-b px-4 sm:-mx-6 sm:px-6 lg:hidden">
       {ADMIN_NAV.map((item) => (
         <Link
           key={item.href}

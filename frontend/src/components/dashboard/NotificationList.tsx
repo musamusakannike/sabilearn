@@ -42,14 +42,16 @@ export default function NotificationList({ onNavigate, art }: { onNavigate?: () 
               if (!item.isRead) markAsRead(item._id);
               onNavigate?.();
             };
+            // On its own page the list sits under the h1. In the drawer it sits under an h2.
+            const Title = art ? 'h2' : 'h3';
             const external = item.actionUrl?.startsWith('http');
             const linkClass = 'text-link inline-flex min-h-11 items-center text-(--ink-900)';
             return (
               <li key={item._id} className="flex gap-3 border-b py-4">
                 <div className="min-w-0 flex-1">
-                  <h3 className={`text-(--ink-900) ${item.isRead ? 'font-medium' : 'font-bold'}`} style={{ fontFamily: 'inherit', letterSpacing: 0 }}>
+                  <Title className={`text-(--ink-900) ${item.isRead ? 'font-medium' : 'font-bold'}`} style={{ fontFamily: 'inherit', letterSpacing: 0 }}>
                     {item.title}
-                  </h3>
+                  </Title>
                   <p className="mt-1 break-words">{item.message}</p>
                   <p className="mt-1 text-sm">
                     {!item.isRead && <span className="font-semibold text-(--brand-violet-600)">New, </span>}

@@ -54,7 +54,7 @@ export default function Header() {
             </button>
           </div>
         ) : (
-          <Link href="/dashboard" aria-label="SabiLearn home" className="mr-auto text-xl md:hidden">
+          <Link href="/dashboard" aria-label="SabiLearn home" className="mr-auto flex min-h-11 items-center text-xl md:hidden">
             <Wordmark />
           </Link>
         )}

@@ -85,7 +85,7 @@ export default function InLessonAiTutor({ topicTitle, stepTitle, stepContent }: 
           </form>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3">
           <button type="button" disabled={streaming} onClick={() => ask('eli5', 'Explain it more simply')} className="btn btn-outline">
             Explain it more simply
           </button>

@@ -245,10 +245,12 @@ export default function CoursesPage() {
           )
         ) : (
           <>
-            <p role="status" className="mb-5">
-              {shown.length === 1 ? '1 course' : `${shown.length} courses`}
-              {data.pages > data.page && ` of ${data.total}`}
-            </p>
+            <h2 className="mb-5 font-text! text-base! font-normal! tracking-normal!">
+              <span role="status">
+                {shown.length === 1 ? '1 course' : `${shown.length} courses`}
+                {data.pages > data.page && ` of ${data.total}`}
+              </span>
+            </h2>
             <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
               {shown.map((course) => (
                 <CourseCard
