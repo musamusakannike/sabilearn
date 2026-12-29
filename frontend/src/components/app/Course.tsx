@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Course } from '@/lib/types';
 import { formatKobo } from '@/lib/money';
+import CourseBanner from './CourseBanner';
 import Progress from './Progress';
 
 const LEVELS: Record<string, string> = { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' };
@@ -17,26 +18,11 @@ export function courseFacts(course: Partial<Course>): string[] {
   ].filter((fact): fact is string => Boolean(fact));
 }
 
-export function CourseBanner({ course, className = '' }: { course: Partial<Course>; className?: string }) {
-  return (
-    <span className={`relative block overflow-hidden rounded-md bg-(--brand-violet) ${className}`}>
-      {course.banner ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={course.banner} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
-      ) : (
-        <span aria-hidden="true" className="on-violet grid-paper absolute inset-0 grid place-items-center font-headline text-3xl font-extrabold text-white">
-          {course.academicMeta?.courseCode || course.title?.charAt(0)}
-        </span>
-      )}
-    </span>
-  );
-}
-
 /** A course to open, in a grid. */
-export function CourseCard({ course, percent, footer }: { course: Course; percent?: number; footer?: React.ReactNode }) {
+export function CourseCard({ course, percent, footer, href = `/dashboard/courses/${course._id}` }: { course: Course; percent?: number; footer?: React.ReactNode; href?: string }) {
   return (
     <article className="flex flex-col">
-      <Link href={`/dashboard/courses/${course._id}`} className="group block rounded-md">
+      <Link href={href} className="group block rounded-md">
         <CourseBanner course={course} className="aspect-[16/10]" />
         <h3 className="mt-3.5 line-clamp-2 font-headline text-xl leading-snug font-bold text-(--ink-900) decoration-2 underline-offset-4 group-hover:underline">
           {course.title}

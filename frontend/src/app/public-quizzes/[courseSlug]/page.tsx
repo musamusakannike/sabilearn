@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import Navbar from '@/components/ui/Navbar';
-import Footer from '@/components/ui/Footer';
+import { BackLink } from '@/components/app/Page';
 import PublicQuizHub from '@/components/public-quizzes/PublicQuizHub';
+import PublicShell from '@/components/ui/PublicShell';
 import {
   getAllPublicQuizSlugs,
   getCourseQuestions,
@@ -53,11 +53,19 @@ export default async function PublicQuizCourseHubPage({ params }: CourseQuizPage
   const course = getPublicQuizCourse(courseSlug);
   if (!course) notFound();
 
+  // Only names and counts reach the browser here. The questions load with a quiz.
   return (
-    <>
-      <Navbar />
-      <PublicQuizHub courseSlug={course.slug} />
-      <Footer />
-    </>
+    <PublicShell active="Quizzes">
+      <BackLink href="/public-quizzes" label="All quizzes" />
+      <PublicQuizHub
+        course={{
+          slug: course.slug,
+          code: course.code,
+          title: course.title,
+          institution: course.institution.replace(' · ', ', '),
+          topics: course.topics.map((topic) => ({ id: topic.id, title: topic.title, questions: topic.questions.length })),
+        }}
+      />
+    </PublicShell>
   );
 }

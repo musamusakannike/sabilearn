@@ -89,18 +89,8 @@ export default async function PublicQuizTopicPage({ params }: TopicQuizPageProps
   const recommendedCourse = await resolveRecommendedCourse(course);
 
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[var(--surface-page)]">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[var(--line)] border-t-[var(--brand-gold)]" />
-        </div>
-      }
-    >
-      <QuizRunner
-        courseSlug={course.slug}
-        topicId={topicId}
-        recommendedCourse={recommendedCourse}
-      />
+    <Suspense fallback={<p className="redesign min-h-dvh bg-(--surface-page) p-8 font-text">Opening your quiz</p>}>
+      <QuizRunner course={course} topicId={topicId} recommendedCourse={recommendedCourse} />
     </Suspense>
   );
 }

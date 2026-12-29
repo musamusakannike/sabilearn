@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Dialog from '@/components/ui/Dialog';
-import Button from '@/components/ui/Button';
+import Dialog from '@/components/app/Dialog';
 import { LizardHead } from '@/components/landing/art/Lizard';
 import { useAuthStore } from '@/store/auth.store';
 
@@ -21,19 +20,21 @@ export default function ContinueToDashboardPrompt() {
     <Dialog
       open={open}
       onClose={() => setOpen(false)}
-      title="Welcome back!"
+      title={user?.firstName ? `Welcome back, ${user.firstName}` : 'Welcome back'}
       footer={
         <>
-          <Button variant="ghost" onClick={() => setOpen(false)}>Stay on this page</Button>
-          <Button variant="primary" onClick={() => router.push('/dashboard')}>Go to dashboard</Button>
+          <button type="button" className="btn btn-outline" onClick={() => setOpen(false)}>
+            Stay here
+          </button>
+          <button type="button" className="btn btn-gold" onClick={() => router.push('/dashboard')}>
+            Go to my courses
+          </button>
         </>
       }
     >
-      <div className="flex items-center gap-3.5">
-        <LizardHead className="w-14 shrink-0" />
-        <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-          {user?.firstName ? `Hi ${user.firstName}, you're` : "You're"} already signed in. Continue to your dashboard to pick up where you left off.
-        </p>
+      <div className="flex items-center gap-4">
+        <LizardHead className="w-16 shrink-0" />
+        <p>You are already logged in.</p>
       </div>
     </Dialog>
   );

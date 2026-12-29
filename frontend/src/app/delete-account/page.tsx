@@ -48,13 +48,5 @@ const jsonLd = {
 };
 
 export default function DeleteAccountPage() {
-  return (
-    <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      <DeleteAccountClient />
-    </>
-  );
+  return <DeleteAccountClient jsonLd={jsonLd} />;
 }

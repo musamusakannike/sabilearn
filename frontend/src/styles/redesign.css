@@ -279,10 +279,13 @@ html.lenis {
 
 /* ---------- The app: signed-in screens ---------- */
 
-.redesign {
-  color: var(--ink-700);
-  font-size: 16px;
-  line-height: 1.5;
+/* In a layer, so a nested block such as the dark footer can set its own text color. */
+@layer base {
+  .redesign {
+    color: var(--ink-700);
+    font-size: 16px;
+    line-height: 1.5;
+  }
 }
 
 /* In a layer, so utilities such as md:hidden can still override it. */

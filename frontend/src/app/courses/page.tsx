@@ -1,21 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  BookOpen,
-  GraduationCap,
-  Search,
-  Sparkles,
-  X,
-  ClipboardCheck,
-  Award,
-} from "lucide-react";
-import Navbar from "@/components/ui/Navbar";
-import Footer from "@/components/ui/Footer";
-import EmptyState from "@/components/ui/EmptyState";
-import PublicCourseCard from "@/components/courses/PublicCourseCard";
+import { CourseCard } from "@/components/app/Course";
+import PublicShell, { PublicTitle } from "@/components/ui/PublicShell";
 import { fetchPublicCourses } from "@/lib/course-server";
 import { SITE_URL } from "@/lib/blog-server";
-import Image from "next/image";
 
 export const revalidate = 300;
 
@@ -47,14 +35,13 @@ interface CoursesPageProps {
   searchParams: Promise<{ category?: string; search?: string; track?: string; level?: string }>;
 }
 
-const GOLD = "var(--brand-gold-500,#F9B233)";
+const TRACKS = [
+  { value: "all", label: "All" },
+  { value: "academic", label: "School" },
+  { value: "tech", label: "Tech" },
+];
 
-const pill = (active: boolean) =>
-  `inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-[var(--radius-full)] border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-900)] ${
-    active
-      ? "border-transparent bg-[var(--brand-gold-500,#F9B233)] text-[var(--ink-900)]"
-      : "border-[var(--line)] bg-[var(--surface-card)] text-[var(--ink-700)] hover:border-[var(--ink-900)]"
-  }`;
+const levelName = (value: string) => (value === "postgraduate" ? "Postgraduate" : value.replace("L", " level"));
 
 export default async function CoursesPage({ searchParams }: CoursesPageProps) {
   const { category = "all", search = "", track = "all", level = "all" } = await searchParams;
@@ -62,13 +49,9 @@ export default async function CoursesPage({ searchParams }: CoursesPageProps) {
   // Catalog is small, so fetch everything published once and filter in memory;
   // this also gives us an accurate category list (only categories that have courses).
   const { data: all } = await fetchPublicCourses({ limit: 100 });
-  const techCount = all.filter((c) => (c.track || "tech") === "tech").length;
-  const academicCount = all.filter((c) => c.track === "academic").length;
-
   const filteredByTrack = all.filter((c) => track === "all" || (c.track || "tech") === track);
   const categories = Array.from(new Set(filteredByTrack.map((c) => c.category))).sort();
-  const countFor = (cat: string) =>
-    filteredByTrack.filter((c) => c.category === cat).length;
+  const levels = Array.from(new Set(filteredByTrack.flatMap((c) => c.academicMeta?.level ?? []))).sort();
 
   const term = search.trim().toLowerCase();
   const compactTerm = term.replace(/\s+/g, "");
@@ -94,17 +77,14 @@ export default async function CoursesPage({ searchParams }: CoursesPageProps) {
       (c.academicMeta?.department && c.academicMeta.department.toLowerCase().includes(term))
     );
   });
-  const isFiltered = track !== "all" || category !== "all" || level !== "all" || term !== "";
+  const isFiltered = category !== "all" || level !== "all" || term !== "";
 
-  const buildUrl = (overrides: Record<string, string | undefined>) => {
+  const trackUrl = (value: string) => {
     const params = new URLSearchParams();
-    const current = { track, category, level, search, ...overrides };
-    if (current.search) params.set("search", current.search);
-    if (current.track && current.track !== "all") params.set("track", current.track);
-    if (current.category && current.category !== "all") params.set("category", current.category);
-    if (current.level && current.level !== "all") params.set("level", current.level);
-    const qs = params.toString();
-    return qs ? `/courses?${qs}` : "/courses";
+    if (term) params.set("search", search.trim());
+    if (value !== "all") params.set("track", value);
+    const query = params.toString();
+    return query ? `/courses?${query}` : "/courses";
   };
 
   const jsonLd = {
@@ -137,242 +117,87 @@ export default async function CoursesPage({ searchParams }: CoursesPageProps) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--surface-page)]">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      <Navbar active="Courses" />
+    <PublicShell active="Courses" jsonLd={jsonLd}>
+      <PublicTitle>Courses</PublicTitle>
+      <p className="mt-5 max-w-[56ch] text-lg">
+        University subjects and tech skills, in short lessons with questions as you go. Free courses need an account, not a card.
+      </p>
 
-      {/* Hero */}
-      <section className="relative overflow-hidden px-6 pt-12 pb-14 sm:px-8 sm:pt-16 sm:pb-20 lg:pb-24">
-        <div className="relative mx-auto flex  max-w-[var(--container-max)] items-center gap-12">
-          <div>
-            <h1 className="mb-5 max-w-xl text-4xl leading-[var(--leading-tight)] font-[var(--font-display)] font-bold tracking-[var(--tracking-tight)] text-[var(--ink-900)] sm:text-5xl lg:text-6xl">
-              Learn a skill. Sabi it for life.
-            </h1>
-            <p className="mb-8 max-w-lg text-base leading-[var(--leading-relaxed)] text-[var(--text-muted)] sm:text-lg">
-              Structured lessons, hands-on projects and quizzes. Start free, no
-              card required.
-            </p>
+      <nav aria-label="Kind of course" className="mt-10 flex gap-6 border-b">
+        {TRACKS.map((item) => (
+          <Link
+            key={item.value}
+            href={trackUrl(item.value)}
+            aria-current={track === item.value ? "page" : undefined}
+            className={`flex min-h-12 items-center border-b-[3px] text-lg font-semibold ${
+              track === item.value ? "text-(--ink-900) [--rule:var(--brand-violet)]" : "[--rule:transparent] hover:text-(--ink-900)"
+            }`}
+          >
+            {item.label}
+          </Link>
+        ))}
+      </nav>
 
-            <form
-              action="/courses"
-              role="search"
-              className="flex max-w-lg items-center gap-2 rounded-[var(--radius-full)] border border-[var(--line)] bg-[var(--surface-card)] p-1.5 shadow-[var(--shadow-sm)] focus-within:border-[var(--ink-900)]"
-            >
-              {track !== "all" && <input type="hidden" name="track" value={track} />}
-              {category !== "all" && (
-                <input type="hidden" name="category" value={category} />
-              )}
-              {level !== "all" && <input type="hidden" name="level" value={level} />}
-              <Search
-                className="ml-3 size-5 shrink-0 text-[var(--ink-500)]"
-                aria-hidden
-              />
-              <input
-                type="search"
-                name="search"
-                defaultValue={search}
-                placeholder="Search React, Python, MTH 101, Physics..."
-                aria-label="Search courses"
-                className="min-w-0 flex-1 bg-transparent px-1 py-2 text-sm text-[var(--ink-900)] outline-none placeholder:text-[var(--ink-500)]"
-              />
-              <button
-                type="submit"
-                className="shrink-0 rounded-[var(--radius-full)] px-5 py-2.5 text-sm font-semibold text-[var(--ink-900)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-900)]"
-                style={{ background: GOLD }}
-              >
-                Search
-              </button>
-            </form>
-          </div>
-          <div className="relative flex items-center justify-center lg:col-span-6 xl:col-span-7">
-            <div className="relative w-full max-w-[680px]">
-              <Image
-                src="/images/hero.webp"
-                alt="SabiLearn dashboard with courses, student learning badge and progress tracking"
-                width={780}
-                height={580}
-                priority
-                fetchPriority="high"
-                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 680px"
-                className="h-auto w-full object-contain drop-shadow-sm select-none"
-              />
-            </div>
-          </div>{" "}
+      <form action="/courses" role="search" className="mt-6 grid gap-3 sm:grid-cols-2 lg:flex">
+        {track !== "all" && <input type="hidden" name="track" value={track} />}
+        <input
+          key={search}
+          type="search"
+          name="search"
+          defaultValue={search}
+          placeholder="Title or course code"
+          aria-label="Search courses"
+          className="field sm:col-span-2 lg:flex-1"
+        />
+        <select key={`c-${category}`} name="category" defaultValue={category} aria-label="Subject" className="field lg:w-60!">
+          <option value="all">Every subject</option>
+          {categories.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+        {levels.length > 0 && (
+          <select key={`l-${level}`} name="level" defaultValue={level} aria-label="Level" className="field lg:w-44!">
+            <option value="all">Every level</option>
+            {levels.map((value) => (
+              <option key={value} value={value}>
+                {levelName(value)}
+              </option>
+            ))}
+          </select>
+        )}
+        <button type="submit" className="btn btn-ink">
+          Search
+        </button>
+      </form>
+
+      <div className="mt-10 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+        <h2 className="font-headline text-2xl font-bold text-(--ink-900)">
+          {courses.length} {courses.length === 1 ? "course" : "courses"}
+          {term && ` for “${search.trim()}”`}
+        </h2>
+        {isFiltered && (
+          <Link href={track === "all" ? "/courses" : `/courses?track=${track}`} className="text-link inline-flex min-h-11 items-center">
+            Clear search
+          </Link>
+        )}
+      </div>
+
+      {courses.length > 0 ? (
+        <div className="mt-6 grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+          {courses.map((course) => (
+            <CourseCard key={course._id} course={course} href={`/courses/${course.slug || course._id}`} />
+          ))}
         </div>
-      </section>
+      ) : (
+        <p className="mt-4 text-lg">{all.length ? "Nothing matches. Try a shorter word, or clear the search." : "The course list did not load. Refresh the page to try again."}</p>
+      )}
 
-      {/* Catalog */}
-      <section className="border-t border-[var(--line)] bg-[var(--surface-card)] px-6 py-10 sm:px-8 sm:py-14">
-        <div className="mx-auto max-w-[var(--container-max)]">
-          {/* Top Track Segment */}
-          <div className="mb-6 flex flex-wrap items-center gap-2 border-b border-[var(--line)] pb-4">
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mr-2">Track:</span>
-            <Link
-              href={buildUrl({ track: "all", category: "all", level: "all" })}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-all ${
-                track === "all"
-                  ? "bg-[var(--ink-900)] text-white shadow-sm"
-                  : "bg-black/5 text-[var(--ink-700)] hover:bg-black/10"
-              }`}
-            >
-              All Tracks
-              <span className="text-xs opacity-75">{all.length}</span>
-            </Link>
-            <Link
-              href={buildUrl({ track: "tech", category: "all", level: "all" })}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-all ${
-                track === "tech"
-                  ? "bg-cyan-600 text-white shadow-sm"
-                  : "bg-cyan-500/10 text-cyan-700 hover:bg-cyan-500/20"
-              }`}
-            >
-              💻 Tech Skills
-              <span className="text-xs opacity-75">{techCount}</span>
-            </Link>
-            <Link
-              href={buildUrl({ track: "academic", category: "all", level: "all" })}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-all ${
-                track === "academic"
-                  ? "bg-amber-600 text-white shadow-sm"
-                  : "bg-amber-500/10 text-amber-700 hover:bg-amber-500/20"
-              }`}
-            >
-              🎓 Academic Hub
-              <span className="text-xs opacity-75">{academicCount}</span>
-            </Link>
-          </div>
-
-          {/* Academic Level filter */}
-          {(track === "academic" || (track === "all" && academicCount > 0)) && (
-            <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Level:</span>
-              {["all", "100L", "200L", "300L", "400L", "500L"].map((lvl) => (
-                <Link
-                  key={lvl}
-                  href={buildUrl({ level: lvl })}
-                  className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-                    level === lvl
-                      ? "bg-[var(--ink-900)] text-white"
-                      : "bg-black/5 text-[var(--ink-700)] hover:bg-black/10"
-                  }`}
-                >
-                  {lvl === "all" ? "All Levels" : lvl}
-                </Link>
-              ))}
-            </div>
-          )}
-
-          {/* Category pills: single scrolling row on mobile, wrapping on larger screens */}
-          <nav aria-label="Course categories" className="-mx-6 mb-6 sm:mx-0">
-            <div className="flex gap-2 overflow-x-auto px-6 pb-2 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden">
-              <Link
-                href={buildUrl({ category: "all" })}
-                className={pill(category === "all")}
-                aria-current={category === "all" ? "page" : undefined}
-              >
-                All Categories
-                <span className="text-xs opacity-70">{filteredByTrack.length}</span>
-              </Link>
-              {categories.map((c) => (
-                <Link
-                  key={c}
-                  href={buildUrl({ category: c })}
-                  className={pill(category === c)}
-                  aria-current={category === c ? "page" : undefined}
-                >
-                  {c}
-                  <span className="text-xs opacity-70">{countFor(c)}</span>
-                </Link>
-              ))}
-            </div>
-          </nav>
-
-          <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-2xl font-[var(--font-display)] font-bold tracking-[var(--tracking-tight)] text-[var(--ink-900)] sm:text-3xl">
-              {category === "all"
-                ? track === "academic"
-                  ? "Academic Courses"
-                  : track === "tech"
-                  ? "Tech Skills Courses"
-                  : "All courses"
-                : category}
-            </h2>
-            <div className="flex items-center gap-3 text-sm text-[var(--text-muted)]">
-              <span>
-                {courses.length} {courses.length === 1 ? "result" : "results"}
-                {term && (
-                  <>
-                    {" "}
-                    for{" "}
-                    <span className="font-semibold text-[var(--ink-900)]">
-                      &ldquo;{search.trim()}&rdquo;
-                    </span>
-                  </>
-                )}
-              </span>
-              {isFiltered && (
-                <Link
-                  href="/courses"
-                  className="inline-flex items-center gap-1 rounded-[var(--radius-full)] border border-[var(--line)] px-3 py-1 font-semibold text-[var(--ink-700)] transition-colors hover:border-[var(--ink-900)]"
-                >
-                  <X className="size-3.5" /> Clear
-                </Link>
-              )}
-            </div>
-          </div>
-
-          {courses.length === 0 ? (
-            <EmptyState
-              icon={<BookOpen className="size-12" />}
-              title="No courses found"
-              description="Try a different search or pick another category."
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {courses.map((course) => (
-                <PublicCourseCard key={course._id} course={course} />
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* CTA band */}
-      <section
-        className="relative overflow-hidden px-6 py-16 sm:px-8 sm:py-20"
-        style={{ background: GOLD }}
-      >
-        <div className="relative mx-auto flex max-w-[var(--container-max)] flex-col items-start gap-6 md:flex-row md:items-center md:justify-between">
-          <div className="max-w-xl">
-            <h2 className="mb-3 text-3xl leading-[var(--leading-tight)] font-[var(--font-display)] font-bold tracking-[var(--tracking-tight)] text-[var(--ink-900)] sm:text-4xl">
-              Want every course in one pass?
-            </h2>
-            <p className="text-base leading-[var(--leading-relaxed)] text-[var(--ink-900)]/80">
-              The All-Access Pass unlocks every course and raises your AI study
-              limits.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <Link
-              href="/#pricing"
-              className="inline-flex items-center gap-2 rounded-[var(--radius-full)] bg-[var(--ink-900)] px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-900)]"
-            >
-              <Sparkles className="size-4" /> See pricing
-            </Link>
-            <Link
-              href="/blog"
-              className="inline-flex items-center gap-2 rounded-[var(--radius-full)] border-2 border-[var(--ink-900)] px-6 py-3 text-sm font-semibold text-[var(--ink-900)] transition-colors hover:bg-[var(--ink-900)] hover:text-white"
-            >
-              <BookOpen className="size-4" /> Read the blog
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      <Footer />
-    </div>
+      <p className="mt-16 border-t pt-6 text-lg">
+        Is your course missing?{" "}
+        <Link href="/request-course" className="text-link">
+          Ask us to make it
+        </Link>
+      </p>
+    </PublicShell>
   );
 }

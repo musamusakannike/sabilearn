@@ -1,21 +1,30 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import rehypeHighlight from 'rehype-highlight';
-import { Clock, ArrowLeft } from 'lucide-react';
-import Navbar from '@/components/ui/Navbar';
-import Footer from '@/components/ui/Footer';
-import Badge from '@/components/ui/Badge';
+import { BackLink } from '@/components/app/Page';
+import PublicShell from '@/components/ui/PublicShell';
 import BlogPostCard from '@/components/blog/BlogPostCard';
 import { fetchBlogPostBySlug, SITE_URL } from '@/lib/blog-server';
+import { formatDate } from '@/lib/time';
 
-function formatDate(value: string | null): string {
-  if (!value) return '';
-  return new Date(value).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-}
+const MARKDOWN: Components = {
+  // The title is the page's h1.
+  h1: ({ children }) => <h2>{children}</h2>,
+  // eslint-disable-next-line @next/next/no-img-element -- uploaded by authors, size not known ahead of time
+  img: ({ src, alt }) => <img src={src} alt={alt || ''} loading="lazy" decoding="async" className="w-full rounded-md" />,
+  pre: ({ children }) => (
+    <pre tabIndex={0} data-scroll className="on-ink overflow-x-auto rounded-md bg-(--ink-900) p-5 font-mono text-[15px] leading-relaxed text-white">
+      {children}
+    </pre>
+  ),
+  table: ({ children }) => (
+    <div data-scroll tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto">
+      <table>{children}</table>
+    </div>
+  ),
+};
 
 function resolveBlogImageUrl(rawImage?: string | null): { url: string; type: string } {
   const defaultUrl = `${SITE_URL}/blog/blog-og.jpeg`;
@@ -164,80 +173,37 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--surface-page)]">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
-      <Navbar active="Blog" />
-
-      <article className="px-6 py-14 sm:px-8">
-        <div className="mx-auto max-w-3xl">
-          <nav aria-label="Breadcrumb" className="mb-8 flex items-center gap-1.5 text-sm text-[var(--ink-500)]">
-            <Link href="/" className="font-semibold hover:text-[var(--ink-900)]">Home</Link>
-            <span aria-hidden="true">/</span>
-            <Link href="/blog" className="font-semibold hover:text-[var(--ink-900)]">Blog</Link>
-            <span aria-hidden="true">/</span>
-            <span className="max-w-[240px] truncate text-[var(--ink-300)]">{post.title}</span>
-          </nav>
-
-          <Link href="/blog" className="mb-8 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--ink-500)] hover:text-[var(--ink-900)]">
-            <ArrowLeft className="size-4" /> Back to blog
-          </Link>
-
-          <Badge tone="gold">{post.category}</Badge>
-          <h1 className="my-4 text-3xl leading-[var(--leading-tight)] font-[var(--font-display)] font-bold tracking-[var(--tracking-tight)] text-[var(--ink-900)] sm:text-4xl">
-            {post.title}
-          </h1>
-          <div className="mb-8 flex items-center gap-3 text-sm text-[var(--text-muted)]">
-            {author?.name && <span className="font-semibold text-[var(--ink-700)]">{author.name}</span>}
-            <span>{formatDate(post.publishedAt)}</span>
-            <span className="inline-flex items-center gap-1"><Clock className="size-3.5" />{post.readingTimeMinutes} min read</span>
+    <PublicShell active="Blog" jsonLd={[jsonLd, breadcrumbJsonLd]}>
+      <article className="mx-auto max-w-3xl">
+        <BackLink href="/blog" label="All posts" />
+        <h1 className="font-headline text-[clamp(2.1rem,5.5vw,3.5rem)] leading-[1.05] font-extrabold tracking-[-0.035em] wrap-anywhere text-(--ink-900)">{post.title}</h1>
+        <p className="mt-5">{[author?.name, post.publishedAt && formatDate(post.publishedAt), post.readingTimeMinutes ? `${post.readingTimeMinutes} minute read` : ''].filter(Boolean).join(', ')}</p>
+        {postImage && (
+          <div className="relative mt-8 aspect-[16/9] w-full overflow-hidden rounded-md bg-(--surface-sunken)">
+            <Image src={postImage} alt="" fill priority sizes="(max-width: 768px) 100vw, 768px" className="object-cover" />
           </div>
-
-          {postImage && (
-            <div className="relative mb-10 h-[280px] w-full overflow-hidden rounded-[var(--radius-2xl)] shadow-[var(--shadow-md)] sm:h-[440px]">
-              <Image src={postImage} alt={post.title} fill priority sizes="(max-width: 768px) 100vw, 768px" className="object-cover" />
-            </div>
-          )}
-
-          <div className="blog-prose">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              rehypePlugins={[rehypeHighlight]}
-              components={{
-                img: ({ alt, ...props }) => (
-                  // eslint-disable-next-line @next/next/no-img-element -- author-uploaded, dimensions unknown ahead of time
-                  <img {...props} alt={alt || ''} loading="lazy" decoding="async" />
-                ),
-              }}
-            >
-              {post.content}
-            </ReactMarkdown>
-          </div>
-
-          {post.tags.length > 0 && (
-            <div className="mt-10 flex flex-wrap gap-2 border-t border-[var(--line)] pt-8">
-              {post.tags.map((tag) => (
-                <Badge key={tag} tone="neutral">{tag}</Badge>
-              ))}
-            </div>
-          )}
+        )}
+        <div className="prose-sabi mt-10 text-lg leading-relaxed">
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN}>
+            {post.content}
+          </ReactMarkdown>
         </div>
       </article>
 
       {related.length > 0 && (
-        <section className="border-t border-[var(--line)] bg-[var(--surface-card)] px-6 py-16 sm:px-8">
-          <div className="mx-auto max-w-[var(--container-max)]">
-            <h2 className="mb-8 text-2xl font-[var(--font-display)] font-bold text-[var(--ink-900)]">More like this</h2>
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-              {related.map((p) => (
-                <BlogPostCard key={p._id} post={p} />
-              ))}
-            </div>
-          </div>
+        <section aria-labelledby="more" className="mx-auto mt-20 max-w-3xl">
+          <h2 id="more" className="font-headline text-2xl font-bold text-(--ink-900) sm:text-3xl">
+            Read next
+          </h2>
+          <ul className="mt-5 border-t [--rule:var(--ink-900)]">
+            {related.map((item) => (
+              <li key={item._id} className="border-b [--rule:var(--line)]">
+                <BlogPostCard post={item} />
+              </li>
+            ))}
+          </ul>
         </section>
       )}
-
-      <Footer />
-    </div>
+    </PublicShell>
   );
 }

@@ -1,14 +1,14 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import Image from 'next/image';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { ArrowLeft, BookOpen, CheckCircle2, Layers, Sparkles } from 'lucide-react';
-import Navbar from '@/components/ui/Navbar';
-import Footer from '@/components/ui/Footer';
-import Badge from '@/components/ui/Badge';
+import { ChevronDown } from 'lucide-react';
+import { courseFacts } from '@/components/app/Course';
+import CourseBanner from '@/components/app/CourseBanner';
+import { BackLink } from '@/components/app/Page';
 import CourseCta from '@/components/courses/CourseCta';
+import PublicShell from '@/components/ui/PublicShell';
 import { fetchCourseBySlug, fetchCourseSlugById } from '@/lib/course-server';
 import { SITE_URL } from '@/lib/blog-server';
+import { plainTitle } from '@/lib/course-path';
 import { formatKobo } from '@/lib/money';
 
 export const revalidate = 300;
@@ -99,145 +99,101 @@ export default async function PublicCoursePage({ params }: CoursePageProps) {
     ],
   };
 
+  const lessons = chapters.reduce((total, chapter) => total + chapter.topics.length, 0);
+  const facts = [
+    course.category,
+    ...courseFacts({ academicMeta: course.academicMeta, difficulty: course.difficulty }),
+    chapters.length > 0 && `${chapters.length} ${chapters.length === 1 ? 'chapter' : 'chapters'}`,
+    lessons > 0 && `${lessons} ${lessons === 1 ? 'lesson' : 'lessons'}`,
+  ].filter(Boolean);
+
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--surface-page)]">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <Navbar active="Courses" />
-
-      <main className="flex-1 px-6 py-10 sm:px-8">
-        <div className="mx-auto max-w-[var(--container-max)]">
-          <Link
-            href="/courses"
-            className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--ink-500)] hover:text-[var(--ink-900)]"
-          >
-            <ArrowLeft className="size-4" /> All courses
-          </Link>
-
-          <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
-            <div className="min-w-0">
-              <div className="mb-4 flex flex-wrap items-center gap-2">
-                <Badge tone="gold">{course.category}</Badge>
-                <Badge tone="neutral">{course.difficulty}</Badge>
-                <Badge tone={course.isFree ? 'success' : 'dark'}>{course.isFree ? 'Free' : 'Premium'}</Badge>
-              </div>
-
-              <h1 className="mb-4 text-3xl leading-[var(--leading-tight)] font-[var(--font-display)] font-bold tracking-[var(--tracking-tight)] text-[var(--ink-900)] sm:text-4xl">
-                {course.title}
-              </h1>
-              <p className="mb-6 text-lg leading-[var(--leading-relaxed)] text-[var(--text-muted)]">{course.description}</p>
-
-              {course.banner && (
-                <div className="relative mb-8 aspect-[16/9] overflow-hidden rounded-[var(--radius-2xl)] bg-[var(--surface-sunken)]">
-                  <Image src={course.banner} alt={course.title} fill unoptimized priority className="object-cover" />
-                </div>
-              )}
-
-              <dl className="mb-10 grid grid-cols-2 gap-4 sm:grid-cols-4">
-                {[
-                  { label: 'Chapters', value: chapters.length },
-                  { label: 'Topics', value: course.topicCount ?? 0 },
-                  { label: 'Lessons', value: course.lessonCount ?? 0 },
-                  { label: 'Total XP', value: course.totalObtainableXp ?? 0 },
-                ].map((s) => (
-                  <div key={s.label} className="rounded-[var(--radius-xl)] bg-[var(--surface-card)] p-4 shadow-[var(--shadow-sm)]">
-                    <dd className="text-2xl font-[var(--font-display)] font-bold text-[var(--ink-900)]">{s.value}</dd>
-                    <dt className="text-xs font-medium text-[var(--ink-500)]">{s.label}</dt>
-                  </div>
-                ))}
-              </dl>
-
-              {course.longDescription && (
-                <section className="mb-10">
-                  <h2 className="mb-3 text-xl font-[var(--font-display)] font-bold text-[var(--ink-900)]">About this course</h2>
-                  <p className="leading-[var(--leading-relaxed)] whitespace-pre-line text-[var(--text-muted)]">{course.longDescription}</p>
-                </section>
-              )}
-
-              {course.whatYouWillLearn?.length > 0 && (
-                <section className="mb-10">
-                  <h2 className="mb-4 flex items-center gap-2 text-xl font-[var(--font-display)] font-bold text-[var(--ink-900)]">
-                    <Sparkles className="size-5 text-[var(--brand-gold-600)]" /> What you&apos;ll learn
-                  </h2>
-                  <ul className="grid gap-3 sm:grid-cols-2">
-                    {course.whatYouWillLearn.map((item) => (
-                      <li key={item} className="flex gap-2 text-sm text-[var(--ink-700)]">
-                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[var(--success)]" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-
-              {course.prerequisites && course.prerequisites.length > 0 && (
-                <section className="mb-10">
-                  <h2 className="mb-3 text-xl font-[var(--font-display)] font-bold text-[var(--ink-900)]">Prerequisites</h2>
-                  <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--ink-700)]">
-                    {course.prerequisites.map((p) => (
-                      <li key={p}>{p}</li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-
-              <section>
-                <h2 className="mb-4 flex items-center gap-2 text-xl font-[var(--font-display)] font-bold text-[var(--ink-900)]">
-                  <Layers className="size-5 text-[var(--brand-gold-600)]" /> Course outline
-                </h2>
-                <div className="flex flex-col gap-3">
-                  {chapters.map((chapter, i) => (
-                    <details
-                      key={chapter._id}
-                      open={i === 0}
-                      className="group rounded-[var(--radius-xl)] bg-[var(--surface-card)] p-5 shadow-[var(--shadow-sm)]"
-                    >
-                      <summary className="flex cursor-pointer list-none items-start justify-between gap-4">
-                        <div>
-                          <p className="text-xs font-semibold tracking-wide text-[var(--ink-300)] uppercase">Chapter {i + 1}</p>
-                          <h3 className="font-[var(--font-display)] text-base font-bold text-[var(--ink-900)]">{chapter.title}</h3>
-                        </div>
-                        <span className="text-xs font-medium text-[var(--ink-500)]">{chapter.topics.length} topics</span>
-                      </summary>
-                      {chapter.description && (
-                        <p className="mt-3 text-sm text-[var(--text-muted)]">{chapter.description}</p>
-                      )}
-                      <ul className="mt-4 flex flex-col gap-2 border-t border-[var(--line)] pt-4">
-                        {chapter.topics.map((topic) => (
-                          <li key={topic._id} className="flex items-start gap-2 text-sm text-[var(--ink-700)]">
-                            <BookOpen className="mt-0.5 size-4 shrink-0 text-[var(--ink-300)]" />
-                            <span>{topic.title}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  ))}
-                </div>
-              </section>
-            </div>
-
-            <aside className="lg:sticky lg:top-6 lg:self-start">
-              <div className="rounded-[var(--radius-2xl)] bg-[var(--surface-card)] p-6 shadow-[var(--shadow-md)]">
-                <p className="mb-1 text-3xl font-[var(--font-display)] font-bold text-[var(--ink-900)]">
-                  {course.isFree ? 'Free' : formatKobo(course.price)}
-                </p>
-                <p className="mb-5 text-sm text-[var(--text-muted)]">
-                  {course.isFree
-                    ? 'Create a free account to start learning. No card required.'
-                    : 'One-time purchase. Create an account to unlock this course.'}
-                </p>
-                <CourseCta courseId={course._id} slug={course.slug} isFree={course.isFree} price={course.price} />
-                {course.registeredUsersCount ? (
-                  <p className="mt-5 text-center text-xs text-[var(--ink-500)]">
-                    {course.registeredUsersCount.toLocaleString('en-NG')} learners enrolled
-                  </p>
-                ) : null}
-              </div>
-            </aside>
+    <PublicShell active="Courses" jsonLd={jsonLd}>
+      <BackLink href="/courses" label="All courses" />
+      <div className="grid gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-center">
+        <div>
+          <h1 className="font-headline text-[clamp(2.1rem,5vw,3.75rem)] leading-[1.02] font-extrabold tracking-[-0.04em] wrap-anywhere text-(--ink-900)">{course.title}</h1>
+          <p className="mt-4 font-semibold text-(--ink-900)">{facts.join(', ')}</p>
+          <p className="mt-4 max-w-[60ch] text-lg">{course.description}</p>
+          <div className="mt-7">
+            <p className="mb-3 text-lg text-(--ink-900)">
+              <strong className="font-headline text-2xl font-extrabold">{course.isFree ? 'Free' : formatKobo(course.price)}</strong>
+              {!course.isFree && ' once, and you keep it'}
+            </p>
+            <CourseCta courseId={course._id} slug={course.slug} isFree={course.isFree} />
           </div>
         </div>
-      </main>
+        <CourseBanner course={course} className="aspect-[16/10] w-full max-lg:order-first" />
+      </div>
 
-      <Footer />
-    </div>
+      <div className="mt-16 grid gap-x-14 gap-y-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <section aria-labelledby="contents">
+          <h2 id="contents" className="font-headline text-2xl font-bold tracking-tight text-(--ink-900) sm:text-3xl">
+            What is in it
+          </h2>
+          {chapters.length > 0 ? (
+            <ol className="mt-5 border-t-2 [--rule:var(--ink-900)]">
+              {chapters.map((chapter, index) => (
+                <li key={chapter._id} className="border-b [--rule:var(--line)]">
+                  <details open={index === 0} className="group">
+                    <summary className="flex cursor-pointer list-none items-center gap-4 py-5 hover:bg-(--surface-sunken) [&::-webkit-details-marker]:hidden">
+                      <span className="w-9 shrink-0 self-start font-headline text-3xl leading-8 font-extrabold text-(--ink-900)">{index + 1}</span>
+                      <span className="min-w-0 flex-1">
+                        <h3 className="font-headline text-xl leading-snug font-bold tracking-tight text-(--ink-900)">{plainTitle(chapter.title)}</h3>
+                        <span className="mt-1 block">
+                          {chapter.topics.length} {chapter.topics.length === 1 ? 'lesson' : 'lessons'}
+                        </span>
+                      </span>
+                      <ChevronDown className="mr-2 size-5 shrink-0 text-(--ink-900) transition-transform duration-150 group-open:rotate-180" aria-hidden />
+                    </summary>
+                    <div className="pb-6 sm:pl-13">
+                      {chapter.description && <p className="mb-3 max-w-[65ch]">{chapter.description}</p>}
+                      <ul className="grid gap-2 text-(--ink-900)">
+                        {chapter.topics.map((topic) => (
+                          <li key={topic._id}>{topic.title}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="mt-4 text-lg">The chapters are still being written.</p>
+          )}
+        </section>
+
+        <div className="grid content-start gap-12">
+          {course.whatYouWillLearn?.length > 0 && (
+            <section>
+              <h2 className="font-headline text-2xl font-bold text-(--ink-900)">After it, you can</h2>
+              <ul className="mt-4 grid border-t">
+                {course.whatYouWillLearn.map((item) => (
+                  <li key={item} className="border-b py-3 text-(--ink-900)">
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {course.prerequisites && course.prerequisites.length > 0 && (
+            <section>
+              <h2 className="font-headline text-2xl font-bold text-(--ink-900)">Before you start</h2>
+              <ul className="mt-3 list-disc space-y-1.5 pl-5">
+                {course.prerequisites.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {course.longDescription && course.longDescription !== course.description && (
+            <section>
+              <h2 className="font-headline text-2xl font-bold text-(--ink-900)">About this course</h2>
+              <p className="mt-3 whitespace-pre-line">{course.longDescription}</p>
+            </section>
+          )}
+        </div>
+      </div>
+    </PublicShell>
   );
 }

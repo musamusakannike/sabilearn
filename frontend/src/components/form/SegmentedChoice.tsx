@@ -18,7 +18,7 @@ export default function SegmentedChoice<T extends string>({ label, name, choices
   return (
     <fieldset disabled={disabled} aria-describedby={error ? `${id}-note` : undefined}>
       <legend className="mb-2 font-semibold text-(--ink-900)">{label}</legend>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${choices.length}, minmax(0, 1fr))` }}>
         {choices.map((choice) => (
           <label
             key={choice.value}

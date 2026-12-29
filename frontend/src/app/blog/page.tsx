@@ -1,11 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, GraduationCap, Newspaper } from 'lucide-react';
-import Navbar from '@/components/ui/Navbar';
-import Footer from '@/components/ui/Footer';
-import EmptyState from '@/components/ui/EmptyState';
 import BlogPostCard from '@/components/blog/BlogPostCard';
-import BlogSearchBar from '@/components/blog/BlogSearchBar';
+import PublicShell, { PublicTitle } from '@/components/ui/PublicShell';
 import { fetchBlogPosts, fetchBlogCategories, SITE_URL } from '@/lib/blog-server';
 
 export const metadata: Metadata = {
@@ -63,20 +59,6 @@ interface BlogPageProps {
   searchParams: Promise<{ page?: string; category?: string; search?: string }>;
 }
 
-const tab = (active: boolean) =>
-  `relative shrink-0 whitespace-nowrap border-b-[3px] px-1 py-3.5 text-sm font-semibold capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ink-900)] ${
-    active
-      ? 'border-[var(--brand-gold)] text-[var(--ink-900)]'
-      : 'border-transparent text-[var(--ink-500)] hover:text-[var(--ink-900)]'
-  }`;
-
-const pageBtn = (active: boolean) =>
-  `flex size-10 items-center justify-center rounded-[var(--radius-full)] border text-sm font-semibold transition-colors ${
-    active
-      ? 'border-[var(--brand-gold)] bg-[var(--brand-gold)] text-[var(--ink-900)]'
-      : 'border-[var(--line)] bg-[var(--surface-card)] text-[var(--ink-700)] hover:border-[var(--ink-900)]'
-  }`;
-
 export default async function BlogPage({ searchParams }: BlogPageProps) {
   const { page: pageParam, category = 'all', search = '' } = await searchParams;
   const page = parseInt(pageParam || '1', 10) || 1;
@@ -86,20 +68,20 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
     fetchBlogCategories(),
   ]);
 
-  const buildHref = (nextPage: number, nextCategory?: string) => {
+  const buildHref = (next: { page?: number; category?: string }) => {
     const params = new URLSearchParams();
+    const nextCategory = next.category ?? category;
     if (search) params.set('search', search);
-    params.set('category', nextCategory ?? category);
-    if (nextPage > 1) params.set('page', String(nextPage));
-    return `/blog?${params.toString()}`;
+    if (nextCategory !== 'all') params.set('category', nextCategory);
+    if (next.page && next.page > 1) params.set('page', String(next.page));
+    const query = params.toString();
+    return query ? `/blog?${query}` : '/blog';
   };
 
-  // Front-page layout only on the unfiltered first page
-  const isFrontPage = page === 1 && !search && category === 'all';
-  const [featured, ...rest] = posts;
-  const latest = isFrontPage ? rest.slice(0, 4) : [];
-  const stream = isFrontPage ? rest.slice(4) : posts;
-  const trending = posts.slice(0, 5);
+  // The newest post leads, but only on the plain first page.
+  const leads = page === 1 && !search && category === 'all';
+  const [first, ...others] = posts;
+  const list = leads ? others : posts;
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -130,167 +112,82 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--surface-page)]">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <Navbar active="Blog" />
+    <PublicShell active="Blog" jsonLd={jsonLd}>
+      <PublicTitle>Blog</PublicTitle>
+      <p className="mt-5 max-w-[56ch] text-lg">Study guides, ways to learn faster, and tech tutorials for Nigerian learners.</p>
 
-      {/* Masthead */}
-      <header className="px-6 pt-10 sm:px-8 sm:pt-14">
-        <div className="mx-auto max-w-[var(--container-max)]">
-          <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-            <div>
-              <h1 className="mb-2 text-4xl leading-[var(--leading-tight)] font-[var(--font-display)] font-bold tracking-[var(--tracking-tight)] text-[var(--ink-900)] sm:text-5xl">
-                Study smarter, learn faster
-              </h1>
-              <p className="max-w-xl text-base leading-[var(--leading-relaxed)] text-[var(--text-muted)] sm:text-lg">
-                Guides on learning science, study techniques and building real skills, written for Nigerian learners.
-              </p>
-            </div>
-            <div className="w-full md:max-w-sm">
-              <BlogSearchBar initialValue={search} />
-            </div>
-          </div>
+      <form action="/blog" role="search" className="mt-8 flex max-w-xl gap-3">
+        {category !== 'all' && <input type="hidden" name="category" value={category} />}
+        <input key={search} type="search" name="search" defaultValue={search} aria-label="Search the blog" placeholder="Search the blog" className="field min-w-0 flex-1" />
+        <button type="submit" className="btn btn-ink">
+          Search
+        </button>
+      </form>
 
-          {/* Category strip */}
-          <nav
-            aria-label="Blog categories"
-            className="-mx-6 mt-8 border-t-4 border-[var(--ink-900)] border-b border-b-[var(--line)] sm:mx-0"
-          >
-            <div className="flex gap-6 overflow-x-auto px-6 [scrollbar-width:none] sm:px-0 [&::-webkit-scrollbar]:hidden">
-              <Link href={buildHref(1, 'all')} className={tab(category === 'all')} aria-current={category === 'all' ? 'page' : undefined}>
-                Latest
-              </Link>
-              {categories.map((c) => (
-                <Link key={c} href={buildHref(1, c)} className={tab(category === c)} aria-current={category === c ? 'page' : undefined}>
-                  {c}
-                </Link>
+      {categories.length > 0 && (
+        <nav aria-label="Blog topics" data-scroll className="no-scrollbar -mx-5 mt-8 flex gap-6 overflow-x-auto border-b px-5 sm:mx-0 sm:px-0">
+          {['all', ...categories].map((name) => (
+            <Link
+              key={name}
+              href={buildHref({ category: name })}
+              aria-current={category === name ? 'page' : undefined}
+              className={`flex min-h-12 shrink-0 items-center border-b-[3px] font-semibold ${
+                category === name ? 'text-(--ink-900) [--rule:var(--brand-violet)]' : '[--rule:transparent] hover:text-(--ink-900)'
+              }`}
+            >
+              {name === 'all' ? 'Everything' : name.charAt(0).toUpperCase() + name.slice(1)}
+            </Link>
+          ))}
+        </nav>
+      )}
+
+      {search && (
+        <p className="mt-6 text-lg">
+          Results for <strong className="font-semibold text-(--ink-900)">{search}</strong>.{' '}
+          <Link href="/blog" className="text-link">
+            Show everything
+          </Link>
+        </p>
+      )}
+
+      {posts.length === 0 ? (
+        <p className="mt-10 text-lg">{search || category !== 'all' ? 'No post matches. Try another word or topic.' : 'There are no posts to show right now.'}</p>
+      ) : (
+        <>
+          {leads && first && (
+            <div className="mt-10">
+              <BlogPostCard post={first} lead />
+            </div>
+          )}
+          {list.length > 0 && (
+            <ul className={`border-t ${leads ? 'mt-14 [--rule:var(--ink-900)]' : 'mt-6 [--rule:transparent]'}`}>
+              {list.map((post) => (
+                <li key={post._id} className="border-b [--rule:var(--line)]">
+                  <BlogPostCard post={post} />
+                </li>
               ))}
-            </div>
-          </nav>
-        </div>
-      </header>
-
-      <main className="px-6 py-10 sm:px-8 sm:py-12">
-        <div className="mx-auto max-w-[var(--container-max)]">
-          {search && (
-            <p className="mb-6 text-sm text-[var(--text-muted)]">
-              Results for{' '}
-              <span className="font-semibold text-[var(--ink-900)]">&ldquo;{search}&rdquo;</span>{' '}
-              <Link href="/blog" className="font-semibold text-[var(--ink-900)] underline underline-offset-4">
-                Clear
-              </Link>
-            </p>
+            </ul>
           )}
+        </>
+      )}
 
-          {posts.length === 0 ? (
-            <EmptyState
-              icon={<Newspaper className="size-12" />}
-              title="No articles found"
-              description="Try a different search or check back soon for new posts."
-            />
-          ) : (
-            <div className="grid gap-12 lg:grid-cols-12">
-              {/* Main column */}
-              <div className="lg:col-span-8">
-                {isFrontPage && featured && (
-                  <div className="mb-10 grid gap-10 border-b border-[var(--line)] pb-10 xl:grid-cols-1">
-                    <BlogPostCard post={featured} variant="feature" />
-                    {latest.length > 0 && (
-                      <div className="grid gap-x-8 sm:grid-cols-2">
-                        {latest.map((post) => (
-                          <BlogPostCard key={post._id} post={post} variant="compact" />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {stream.length > 0 && (
-                  <section aria-label="More stories">
-                    {isFrontPage && (
-                      <h2 className="mb-6 text-xl font-[var(--font-display)] font-bold text-[var(--ink-900)]">
-                        More stories
-                      </h2>
-                    )}
-                    <div className="flex flex-col">
-                      {stream.map((post) => (
-                        <BlogPostCard key={post._id} post={post} variant="row" />
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                {pagination.pages > 1 && (
-                  <nav aria-label="Pagination" className="mt-10 flex flex-wrap items-center justify-center gap-2">
-                    {page > 1 && (
-                      <Link href={buildHref(page - 1)} aria-label="Previous page" className={pageBtn(false)}>
-                        <ArrowLeft className="size-4" />
-                      </Link>
-                    )}
-                    {Array.from({ length: pagination.pages }, (_, i) => i + 1).map((p) => (
-                      <Link key={p} href={buildHref(p)} aria-current={p === page ? 'page' : undefined} className={pageBtn(p === page)}>
-                        {p}
-                      </Link>
-                    ))}
-                    {page < pagination.pages && (
-                      <Link href={buildHref(page + 1)} aria-label="Next page" className={pageBtn(false)}>
-                        <ArrowRight className="size-4" />
-                      </Link>
-                    )}
-                  </nav>
-                )}
-              </div>
-
-              {/* Sidebar */}
-              <aside className="lg:col-span-4">
-                <div className="flex flex-col gap-8 lg:sticky lg:top-24">
-                  <section aria-labelledby="trending" className="border-t-4 border-[var(--ink-900)] pt-4">
-                    <h2 id="trending" className="mb-4 text-lg font-[var(--font-display)] font-bold text-[var(--ink-900)]">
-                      Trending
-                    </h2>
-                    <ol className="flex flex-col">
-                      {trending.map((post, i) => (
-                        <li key={post._id} className="border-b border-[var(--line)] last:border-b-0">
-                          <Link href={`/blog/${post.slug}`} className="group flex gap-4 py-3.5">
-                            <span className="w-6 shrink-0 text-2xl leading-none font-[var(--font-display)] font-bold text-[var(--brand-gold)]">
-                              {i + 1}
-                            </span>
-                            <span className="text-sm leading-[var(--leading-snug)] font-semibold text-[var(--ink-900)] group-hover:underline">
-                              {post.title}
-                            </span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ol>
-                  </section>
-
-                  <section className="relative overflow-hidden rounded-[var(--radius-2xl)] bg-[var(--brand-gold)] p-6">
-                    <div
-                      aria-hidden
-                      className="pointer-events-none absolute -top-10 -right-10 size-32 rounded-[48%_52%_55%_45%/50%_45%_55%_50%] bg-white/30"
-                    />
-                    <GraduationCap className="relative mb-3 size-8 text-[var(--ink-900)]" />
-                    <h2 className="relative mb-2 text-xl leading-[var(--leading-snug)] font-[var(--font-display)] font-bold text-[var(--ink-900)]">
-                      Ready to put it into practice?
-                    </h2>
-                    <p className="relative mb-5 text-sm leading-[var(--leading-relaxed)] text-[var(--ink-900)]/80">
-                      Take a structured course with interactive exercises and quizzes. Start free.
-                    </p>
-                    <Link
-                      href="/courses"
-                      className="relative inline-flex items-center gap-2 rounded-[var(--radius-full)] bg-[var(--ink-900)] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-                    >
-                      Browse courses <ArrowRight className="size-4" />
-                    </Link>
-                  </section>
-                </div>
-              </aside>
-            </div>
+      {pagination.pages > 1 && (
+        <nav aria-label="Pages" className="mt-10 flex items-center gap-4">
+          {page > 1 && (
+            <Link href={buildHref({ page: page - 1 })} className="btn btn-outline">
+              Newer
+            </Link>
           )}
-        </div>
-      </main>
-
-      <Footer />
-    </div>
+          <span>
+            Page {page} of {pagination.pages}
+          </span>
+          {page < pagination.pages && (
+            <Link href={buildHref({ page: page + 1 })} className="btn btn-outline">
+              Older
+            </Link>
+          )}
+        </nav>
+      )}
+    </PublicShell>
   );
 }

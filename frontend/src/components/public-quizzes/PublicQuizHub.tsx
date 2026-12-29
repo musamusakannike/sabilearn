@@ -1,286 +1,119 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import {
-  BookOpen,
-  Calculator,
-  Check,
-  GraduationCap,
-  Play,
-  Shuffle,
-  SlidersHorizontal,
-  Sparkles,
-} from 'lucide-react';
-import { getPublicQuizCourse, getCourseQuestions } from '@/data/public-quizzes/registry';
+import { useRouter } from 'next/navigation';
 import { clearPublicQuizProgress } from '@/utils/publicQuizStorage';
-import TopicCard from './TopicCard';
-import RandomQuizModal from './RandomQuizModal';
 
-const COUNT_OPTIONS = [15, 30, 50, 100];
+const COUNTS = [15, 30, 50, 100];
 
-interface PublicQuizHubProps {
-  courseSlug: string;
+interface HubCourse {
+  slug: string;
+  code: string;
+  title: string;
+  institution: string;
+  topics: Array<{ id: string; title: string; questions: number }>;
 }
 
-export default function PublicQuizHub({ courseSlug }: PublicQuizHubProps) {
+export default function PublicQuizHub({ course }: { course: HubCourse }) {
   const router = useRouter();
-  const course = getPublicQuizCourse(courseSlug);
+  const [picked, setPicked] = useState(() => course.topics.map((topic) => topic.id));
+  const [count, setCount] = useState<number | 'all'>(30);
 
-  const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>(() =>
-    course ? course.topics.map((t) => t.id) : []
-  );
-  const [questionCount, setQuestionCount] = useState<number | 'all'>(30);
-  const [showCustomBuilder, setShowCustomBuilder] = useState(false);
-  const [showRandomModal, setShowRandomModal] = useState(false);
+  const base = `/public-quizzes/${course.slug}`;
+  const total = course.topics.reduce((sum, topic) => sum + topic.questions, 0);
+  const available = course.topics.reduce((sum, topic) => sum + (picked.includes(topic.id) ? topic.questions : 0), 0);
+  const everyTopic = picked.length === course.topics.length;
+  const size = count === 'all' ? available : Math.min(count, available);
 
-  const allQuestions = useMemo(() => (course ? getCourseQuestions(course) : []), [course]);
-  const totalQuestions = allQuestions.length;
-  const totalCalculations = useMemo(
-    () => allQuestions.filter((q) => q.difficulty === 'calculation').length,
-    [allQuestions]
-  );
-
-  const availableInSelection = useMemo(() => {
-    if (!course) return 0;
-    const selectedSet = new Set(selectedTopicIds);
-    return course.topics.reduce(
-      (sum, t) => (selectedSet.has(t.id) ? sum + t.questions.length : sum),
-      0
-    );
-  }, [course, selectedTopicIds]);
-
-  if (!course) return null;
-
-  const basePath = `/public-quizzes/${course.slug}`;
-  const effectiveCount =
-    questionCount === 'all'
-      ? availableInSelection
-      : Math.min(questionCount, availableInSelection);
-  const allSelected = selectedTopicIds.length === course.topics.length;
-
-  const toggleTopic = (id: string) => {
-    setSelectedTopicIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const toggleAllTopics = () => {
-    setSelectedTopicIds(allSelected ? [] : course.topics.map((t) => t.id));
-  };
-
-  const handleStartCustom = () => {
-    if (selectedTopicIds.length === 0 || effectiveCount === 0) return;
-    if (allSelected && questionCount === 'all') {
+  // A new mix never resumes an old one with the same settings.
+  const start = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!available) return;
+    if (everyTopic && size === total) {
       clearPublicQuizProgress(course.slug, 'all');
-      router.push(`${basePath}/all`);
-      return;
+      router.push(`${base}/all`);
+    } else if (everyTopic) {
+      clearPublicQuizProgress(course.slug, `random_${size}`);
+      router.push(`${base}/random?count=${size}`);
+    } else {
+      const topics = course.topics.filter((topic) => picked.includes(topic.id)).map((topic) => topic.id).join(',');
+      const wanted = count === 'all' ? 'all' : String(size);
+      clearPublicQuizProgress(course.slug, `custom_${topics}_${wanted}`);
+      router.push(`${base}/custom?topics=${encodeURIComponent(topics)}&count=${wanted}`);
     }
-    const topicsParam = selectedTopicIds.join(',');
-    const countParam = questionCount === 'all' ? 'all' : String(effectiveCount);
-    const sessionKey = `custom_${topicsParam}_${countParam}`;
-    clearPublicQuizProgress(course.slug, sessionKey);
-    router.push(
-      `${basePath}/custom?topics=${encodeURIComponent(topicsParam)}&count=${encodeURIComponent(countParam)}`
-    );
   };
 
   return (
-    <main className="min-h-screen bg-[var(--surface-page)] pb-24">
-      <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12">
-        {/* Hero Header */}
-        <section className="rounded-3xl border-2 border-[var(--ink-900)] bg-[var(--surface-card)] p-6 shadow-[0_6px_0_#0E0E1A] sm:p-10">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-gold-100)] px-3.5 py-1 text-xs font-bold text-[var(--ink-900)]">
-              <GraduationCap className="h-3.5 w-3.5" /> {course.institution}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-violet-100)] px-3.5 py-1 text-xs font-bold text-[var(--brand-violet)]">
-              Free Public Practice Quiz
-            </span>
-          </div>
+    <>
+      <h1 className="max-w-4xl font-headline text-[clamp(2.25rem,6vw,4.5rem)] leading-none font-extrabold tracking-[-0.04em] text-(--ink-900)">
+        {course.code}
+        <span className="mt-3 block text-[0.5em] leading-tight tracking-tight">{course.title}</span>
+      </h1>
+      <p className="mt-4 text-lg">
+        {course.institution}. {total} questions.
+      </p>
+      <Link href={`${base}/all`} className="btn btn-gold mt-7">
+        Start all {total} questions
+      </Link>
 
-          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-[var(--ink-900)] sm:text-5xl">
-            {course.code}: {course.title}
-          </h1>
-          <p className="mt-3 max-w-3xl text-base leading-relaxed text-[var(--ink-700)] sm:text-lg">
-            <strong>{totalQuestions} exam-style MCQs</strong> — {course.description}
-          </p>
-
-          {/* Quick Stats */}
-          <div className="mt-5 flex flex-wrap gap-3 text-xs font-bold text-[var(--ink-700)]">
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3 py-1.5">
-              <BookOpen className="h-3.5 w-3.5 text-[var(--ink-900)]" /> {course.topics.length} Topics
-            </span>
-            {totalCalculations > 0 && (
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3 py-1.5">
-                <Calculator className="h-3.5 w-3.5 text-[var(--brand-violet)]" /> {totalCalculations} Worked Calculations
-              </span>
-            )}
-          </div>
-
-          {/* One-Click Quick Start Actions */}
-          <div className="mt-7 flex flex-wrap items-center gap-3">
-            <Link
-              href={`${basePath}/all`}
-              className="inline-flex items-center gap-2 rounded-xl border-2 border-[var(--ink-900)] bg-[var(--brand-gold)] px-5 py-3 text-sm font-bold text-[var(--ink-900)] shadow-[0_3px_0_#0E0E1A] no-underline transition-all hover:bg-[var(--brand-gold-600)]"
-            >
-              <Play className="h-4 w-4 fill-current" /> Attempt All {totalQuestions} Questions
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setShowCustomBuilder((prev) => !prev)}
-              className={`inline-flex items-center gap-2 rounded-xl border-2 border-[var(--ink-900)] px-5 py-3 text-sm font-bold transition-colors ${
-                showCustomBuilder
-                  ? 'bg-[var(--brand-violet)] text-white'
-                  : 'bg-white text-[var(--ink-900)] hover:bg-[var(--surface-sunken)]'
-              }`}
-            >
-              <SlidersHorizontal className="h-4 w-4" />
-              {showCustomBuilder ? 'Hide Custom Filter' : 'Filter Topics & Count'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowRandomModal(true)}
-              className="inline-flex items-center gap-2 rounded-xl border-2 border-[var(--ink-900)] bg-[var(--surface-sunken)] px-5 py-3 text-sm font-bold text-[var(--ink-900)] transition-colors hover:bg-[var(--line)]"
-            >
-              <Shuffle className="h-4 w-4" /> Quick Random Mix
-            </button>
-          </div>
-
-          {/* Custom Quiz Filter Panel */}
-          {showCustomBuilder && (
-            <div className="mt-6 rounded-2xl border-2 border-[var(--ink-900)] bg-[var(--surface-page)] p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-[var(--ink-900)]">
-                  1. Pick Topics ({selectedTopicIds.length}/{course.topics.length})
-                </h2>
-                <button
-                  type="button"
-                  onClick={toggleAllTopics}
-                  className="text-xs font-bold text-[var(--brand-violet)] underline-offset-2 hover:underline"
-                >
-                  {allSelected ? 'Clear all' : 'Select all topics'}
-                </button>
-              </div>
-
-              <div className="mt-3 flex flex-wrap gap-2">
-                {course.topics.map((topic) => {
-                  const isSelected = selectedTopicIds.includes(topic.id);
-                  return (
-                    <button
-                      key={topic.id}
-                      type="button"
-                      onClick={() => toggleTopic(topic.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-3.5 py-2 text-xs font-bold transition-all ${
-                        isSelected
-                          ? 'border-[var(--ink-900)] bg-[var(--brand-gold-100)] text-[var(--ink-900)]'
-                          : 'border-[var(--line)] bg-white text-[var(--ink-500)] hover:border-[var(--ink-900)]'
-                      }`}
-                    >
-                      {isSelected && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                      <span>{topic.shortTitle}</span>
-                      <span className="opacity-70">({topic.questions.length})</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mt-5">
-                <h2 className="text-base font-bold text-[var(--ink-900)]">
-                  2. How many questions?
-                </h2>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {COUNT_OPTIONS.map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      disabled={availableInSelection === 0}
-                      onClick={() => setQuestionCount(n)}
-                      className={`rounded-xl border-2 px-4 py-2 text-xs font-bold transition-all disabled:opacity-40 ${
-                        questionCount === n
-                          ? 'border-[var(--ink-900)] bg-[var(--brand-gold)] text-[var(--ink-900)]'
-                          : 'border-[var(--line)] bg-white text-[var(--ink-700)] hover:border-[var(--ink-900)]'
-                      }`}
-                    >
-                      {n} Questions
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    disabled={availableInSelection === 0}
-                    onClick={() => setQuestionCount('all')}
-                    className={`rounded-xl border-2 px-4 py-2 text-xs font-bold transition-all disabled:opacity-40 ${
-                      questionCount === 'all'
-                        ? 'border-[var(--ink-900)] bg-[var(--brand-violet)] text-white'
-                        : 'border-[var(--line)] bg-white text-[var(--ink-700)] hover:border-[var(--ink-900)]'
-                    }`}
-                  >
-                    All Selected ({availableInSelection})
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-4">
-                <p className="text-xs font-medium text-[var(--ink-500)]">
-                  {availableInSelection === 0
-                    ? 'Select at least one topic to start.'
-                    : `Ready to start ${effectiveCount} shuffled question${effectiveCount === 1 ? '' : 's'} from ${selectedTopicIds.length} topic${selectedTopicIds.length === 1 ? '' : 's'}.`}
-                </p>
-                <button
-                  type="button"
-                  disabled={availableInSelection === 0}
-                  onClick={handleStartCustom}
-                  className="inline-flex items-center gap-2 rounded-xl border-2 border-[var(--ink-900)] bg-[var(--brand-violet)] px-5 py-2.5 text-sm font-bold text-white shadow-[0_3px_0_#0E0E1A] transition-all hover:bg-[var(--brand-violet-600)] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Play className="h-4 w-4 fill-current" /> Start Custom Quiz ({effectiveCount})
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Topic Cards Grid */}
-        <section className="mt-10">
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 className="text-2xl font-bold text-[var(--ink-900)]">Practice by Topic</h2>
-              <p className="mt-1 text-sm text-[var(--ink-500)]">
-                Pick any topic below to focus on specific lecture areas, or use the filter above to combine topics.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-16 grid gap-x-16 gap-y-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <section aria-labelledby="by-topic">
+          <h2 id="by-topic" className="font-headline text-2xl font-bold tracking-tight sm:text-3xl text-(--ink-900)">
+            One topic at a time
+          </h2>
+          <ol className="mt-4 border-t-2 [--rule:var(--ink-900)]">
             {course.topics.map((topic, index) => (
-              <TopicCard key={topic.id} topic={topic} index={index} basePath={basePath} />
+              <li key={topic.id} className="border-b [--rule:var(--line)]">
+                <Link href={`${base}/${topic.id}`} className="group flex items-baseline gap-4 py-4">
+                  <span className="w-8 shrink-0 font-headline text-xl font-extrabold text-(--ink-900)">{index + 1}</span>
+                  <span className="min-w-0 flex-1 text-lg font-semibold text-(--ink-900) decoration-2 underline-offset-4 group-hover:underline">{topic.title}</span>
+                  <span className="shrink-0 max-sm:text-sm">{topic.questions} questions</span>
+                </Link>
+              </li>
             ))}
-          </div>
+          </ol>
         </section>
+
+        <form onSubmit={start} aria-labelledby="mix" className="grid content-start gap-7">
+          <h2 id="mix" className="font-headline text-2xl font-bold tracking-tight sm:text-3xl text-(--ink-900)">
+            Mix your own quiz
+          </h2>
+          <fieldset>
+            <legend className="font-semibold text-(--ink-900)">
+              Topics
+            </legend>
+            <button type="button" onClick={() => setPicked(everyTopic ? [] : course.topics.map((topic) => topic.id))} className="text-link min-h-11">
+              {everyTopic ? 'Clear all' : 'Pick all'}
+            </button>
+            {course.topics.map((topic) => (
+              <label key={topic.id} className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-(--ink-900)">
+                <input
+                  type="checkbox"
+                  checked={picked.includes(topic.id)}
+                  onChange={() => setPicked(picked.includes(topic.id) ? picked.filter((id) => id !== topic.id) : [...picked, topic.id])}
+                  className="mt-0.5 size-5 shrink-0 accent-(--brand-violet)"
+                />
+                {topic.title}
+              </label>
+            ))}
+          </fieldset>
+          <div>
+            <label htmlFor="count" className="mb-2 block font-semibold text-(--ink-900)">
+              How many questions
+            </label>
+            <select id="count" value={String(count)} onChange={(event) => setCount(event.target.value === 'all' ? 'all' : Number(event.target.value))} className="field">
+              {COUNTS.filter((value) => value < total).map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+              <option value="all">As many as there are</option>
+            </select>
+          </div>
+          <button type="submit" disabled={!available} className="btn btn-ink">
+            {available ? `Start ${size} mixed questions` : 'Pick a topic first'}
+          </button>
+        </form>
       </div>
-
-      {/* Floating Random Mix FAB */}
-      <button
-        type="button"
-        onClick={() => setShowRandomModal(true)}
-        aria-label="Start Random Quiz"
-        title="Start Random Mix Quiz"
-        className="fixed right-6 bottom-6 z-40 flex h-14 w-14 items-center justify-center rounded-full border-2 border-[var(--ink-900)] bg-[var(--brand-gold)] text-[var(--ink-900)] shadow-[0_4px_0_#0E0E1A] transition-transform hover:scale-105 hover:bg-[var(--brand-gold-600)]"
-      >
-        <Shuffle className="h-6 w-6" />
-      </button>
-
-      {showRandomModal && (
-        <RandomQuizModal
-          courseSlug={course.slug}
-          courseCode={course.code}
-          totalAvailable={totalQuestions}
-          basePath={basePath}
-          onClose={() => setShowRandomModal(false)}
-        />
-      )}
-    </main>
+    </>
   );
 }

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Course } from '@/lib/types';
 import { NextStep, plainTitle, stepHref } from '@/lib/course-path';
 import { markOpened } from '@/components/courses/ChapterList';
-import { CourseBanner } from '@/components/app/Course';
+import CourseBanner from '@/components/app/CourseBanner';
 
 /** The one thing to do next, named exactly. */
 export function NextUp({ course, percent, step }: { course: Course; percent: number; step: NextStep | null }) {
