@@ -1,13 +1,5 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-
-export default function GenerateCourseRedirect() {
-  const router = useRouter();
-  useEffect(() => {
-    router.replace('/dashboard/ai/course-architect');
-  }, [router]);
-
-  return null;
+export default function GenerateCoursePage() {
+  redirect('/dashboard/ai/course-architect');
 }

@@ -136,7 +136,7 @@ export default function CourseDetailsPage() {
 
       <div className="mt-14 grid gap-x-12 gap-y-14 grid-cols-1 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
         <section aria-labelledby="contents-title">
-          <h2 id="contents-title" className="mb-4 font-headline text-3xl font-bold tracking-tight text-(--ink-900)">
+          <h2 id="contents-title" className="mb-4 font-headline text-2xl sm:text-3xl font-bold tracking-tight text-(--ink-900)">
             Contents
           </h2>
           {chapters.length ? (

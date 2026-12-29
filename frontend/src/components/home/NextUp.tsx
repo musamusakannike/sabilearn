@@ -61,7 +61,7 @@ export function UseYourNotes() {
   return (
     <section aria-labelledby="notes-title" className="grid gap-x-12 gap-y-4 lg:grid-cols-[4fr_8fr]">
       <div>
-        <h2 id="notes-title" className="font-headline text-3xl leading-tight font-bold tracking-tight text-(--ink-900)">
+        <h2 id="notes-title" className="font-headline text-2xl sm:text-3xl leading-tight font-bold tracking-tight text-(--ink-900)">
           Use your notes
         </h2>
         <p className="mt-2 max-w-[40ch]">For the topic your lecturer set that is not in any course.</p>

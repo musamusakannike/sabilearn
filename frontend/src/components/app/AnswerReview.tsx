@@ -14,7 +14,7 @@ export interface ReviewItem {
 export default function AnswerReview({ items, title = 'Your answers' }: { items: ReviewItem[]; title?: string }) {
   return (
     <section className="mt-14">
-      <h2 className="font-headline text-3xl font-bold text-(--ink-900)">{title}</h2>
+      <h2 className="font-headline text-2xl sm:text-3xl font-bold text-(--ink-900)">{title}</h2>
       <ol className="mt-4 border-t [--rule:var(--ink-900)]">
         {items.map((item, index) => (
           <li key={index} className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 border-b py-6 [--rule:var(--line)]">

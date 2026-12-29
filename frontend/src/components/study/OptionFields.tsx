@@ -4,7 +4,7 @@ import React, { useId } from 'react';
 import { Check } from 'lucide-react';
 import type { Choice } from '@/lib/study';
 
-const focusRing = 'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-(--brand-violet)';
+const focusRing = 'has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-(--brand-violet)';
 
 interface FieldProps<T> {
   label: string;
@@ -13,30 +13,24 @@ interface FieldProps<T> {
   onChange: (value: T) => void;
 }
 
-/** Pick one: large cards with a line of explanation. */
-export function CardChoice<T extends string>({ label, choices, value, onChange, columns = 2 }: FieldProps<T> & { columns?: 2 | 3 }) {
+const Legend = ({ children }: { children: React.ReactNode }) => <legend className="mb-2 font-headline text-xl font-bold text-(--ink-900)">{children}</legend>;
+
+/** Pick one from a list, each with a line of explanation. */
+export function ListChoice<T extends string>({ label, choices, value, onChange }: FieldProps<T>) {
   const name = useId();
   return (
     <fieldset>
-      <legend className="mb-3 text-base font-bold text-foreground">{label}</legend>
-      <div className={`grid gap-2.5 ${columns === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+      <Legend>{label}</Legend>
+      <div className="border-t">
         {choices.map((choice) => {
           const selected = choice.value === value;
           return (
-            <label
-              key={choice.value}
-              className={`cursor-pointer rounded-xl border p-4 transition-colors ${focusRing} ${
-                selected
-                  ? 'border-(--brand-violet) bg-(--brand-violet-100)'
-                  : 'border-(--line) bg-(--surface-card) hover:border-(--ink-300)'
-              }`}
-            >
-              <input type="radio" name={name} className="sr-only" checked={selected} onChange={() => onChange(choice.value)} />
-              <span className="flex items-center justify-between gap-2 text-sm font-bold text-foreground">
-                {choice.label}
-                {selected && <Check className="size-4 shrink-0 text-(--brand-violet)" aria-hidden />}
+            <label key={choice.value} className={`flex cursor-pointer items-start gap-3 border-b px-3 py-3 transition-colors duration-100 ${focusRing} ${selected ? 'bg-(--brand-violet-100)' : 'hover:bg-(--surface-sunken)'}`}>
+              <input type="radio" name={name} className="mt-1 size-5 shrink-0 accent-(--brand-violet) outline-none" checked={selected} onChange={() => onChange(choice.value)} />
+              <span className="grid flex-1 gap-x-6 sm:grid-cols-[11rem_1fr]">
+                <span className="font-semibold text-(--ink-900)">{choice.label}</span>
+                {choice.hint && <span className="text-(--ink-700)">{choice.hint}</span>}
               </span>
-              {choice.hint && <span className="mt-1 block text-sm text-(--ink-500)">{choice.hint}</span>}
             </label>
           );
         })}
@@ -45,22 +39,20 @@ export function CardChoice<T extends string>({ label, choices, value, onChange, 
   );
 }
 
-const pill = (selected: boolean) =>
-  `inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors ${focusRing} ${
-    selected
-      ? 'border-(--brand-violet) bg-(--brand-violet-100) text-(--brand-violet-600)'
-      : 'border-(--line) bg-(--surface-card) text-(--ink-700) hover:border-(--ink-300)'
+const box = (selected: boolean) =>
+  `inline-flex min-h-11 cursor-pointer items-center gap-2 rounded border-[1.5px] px-4 font-medium text-(--ink-900) transition-colors duration-100 ${focusRing} ${
+    selected ? 'bg-(--brand-violet-100) [--rule:var(--brand-violet)]' : 'bg-(--surface-card) [--rule:var(--ink-500)] hover:[--rule:var(--ink-900)]'
   }`;
 
-/** Pick one: short labels in a row. */
-export function PillChoice<T extends string | number>({ label, choices, value, onChange }: FieldProps<T>) {
+/** Pick one from short labels in a row. */
+export function ShortChoice<T extends string | number>({ label, choices, value, onChange }: FieldProps<T>) {
   const name = useId();
   return (
     <fieldset>
-      <legend className="mb-2 text-sm font-semibold text-foreground">{label}</legend>
+      <Legend>{label}</Legend>
       <div className="flex flex-wrap gap-2">
         {choices.map((choice) => (
-          <label key={choice.value} className={pill(choice.value === value)}>
+          <label key={choice.value} className={box(choice.value === value)}>
             <input type="radio" name={name} className="sr-only" checked={choice.value === value} onChange={() => onChange(choice.value)} />
             {choice.label}
           </label>
@@ -70,34 +62,30 @@ export function PillChoice<T extends string | number>({ label, choices, value, o
   );
 }
 
-/** Pick any number. `atLeastOne` stops the last one being cleared. */
-export function PillMulti({
-  label,
-  choices,
-  value,
-  onChange,
-  atLeastOne = false,
-}: {
+interface ShortMultiProps {
   label: string;
   choices: Choice<string>[];
   value: string[];
   onChange: (value: string[]) => void;
   atLeastOne?: boolean;
-}) {
+}
+
+/** Pick any number. `atLeastOne` stops the last one being cleared. */
+export function ShortMulti({ label, choices, value, onChange, atLeastOne = false }: ShortMultiProps) {
   const toggle = (item: string) => {
     const next = value.includes(item) ? value.filter((v) => v !== item) : [...value, item];
     if (next.length || !atLeastOne) onChange(next);
   };
   return (
     <fieldset>
-      <legend className="mb-2 text-sm font-semibold text-foreground">{label}</legend>
+      <Legend>{label}</Legend>
       <div className="flex flex-wrap gap-2">
         {choices.map((choice) => {
           const selected = value.includes(choice.value);
           return (
-            <label key={choice.value} className={pill(selected)}>
+            <label key={choice.value} className={box(selected)}>
               <input type="checkbox" className="sr-only" checked={selected} onChange={() => toggle(choice.value)} />
-              {selected && <Check className="size-3.5" aria-hidden />}
+              {selected && <Check className="size-4" strokeWidth={3} aria-hidden />}
               {choice.label}
             </label>
           );

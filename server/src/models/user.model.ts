@@ -59,6 +59,8 @@ export interface IUser extends Document {
   lastStudyDate?: Date | null;
   totalStudyDays: number;
   totalXp: number;
+  /** Summarise and Ask requests on one UTC day. Kept here so deleting history does not reset it. */
+  studyToolUse?: { day?: string; count?: number };
   /** Local YYYY-MM-DD of the last first-topic or streak engagement email. */
   lastEngagementEmailDay?: string | null;
   /** Local YYYY-MM-DD of the last streak-risk email. */
@@ -204,6 +206,10 @@ const UserSchema: Schema = new Schema<IUser>(
       type: Number,
       default: 0,
       min: 0,
+    },
+    studyToolUse: {
+      type: new Schema({ day: String, count: Number }, { _id: false }),
+      select: false,
     },
     lastEngagementEmailDay: {
       type: String,

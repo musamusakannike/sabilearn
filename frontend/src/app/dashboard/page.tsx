@@ -82,7 +82,7 @@ export default function DashboardHome() {
 
           {!lead && data.suggestions.length > 0 && (
             <section aria-labelledby="start-title">
-              <h2 id="start-title" className="font-headline text-3xl font-bold tracking-tight text-(--ink-900)">
+              <h2 id="start-title" className="font-headline text-2xl sm:text-3xl font-bold tracking-tight text-(--ink-900)">
                 Good places to start
               </h2>
               <div className="mt-6 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
@@ -97,7 +97,7 @@ export default function DashboardHome() {
 
           {others.length > 0 && (
             <section aria-labelledby="others-title">
-              <h2 id="others-title" className="font-headline text-3xl font-bold tracking-tight text-(--ink-900)">
+              <h2 id="others-title" className="font-headline text-2xl sm:text-3xl font-bold tracking-tight text-(--ink-900)">
                 Also in progress
               </h2>
               <div className="mt-3 border-t lg:grid lg:grid-cols-2 lg:gap-x-12">

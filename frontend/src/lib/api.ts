@@ -268,13 +268,20 @@ export const aiApi = {
   deleteHistory: (id: string) => api.delete(`/ai/history/${id}`),
 };
 
-export async function streamAiExplain(
-  params: ExplainLessonParams,
+interface AiStreamEnd {
+  historyId?: string;
+  allowance?: StudyToolAllowance;
+}
+
+/** Sends a request to an AI endpoint and passes the answer on as it is written. */
+async function streamAi(
+  path: string,
+  params: object,
   onChunk: (chunk: string) => void,
   signal?: AbortSignal
-): Promise<string> {
+): Promise<{ text: string; end: AiStreamEnd | null }> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('sabilearn_token') : null;
-  const url = `${API_URL}/ai/explain`;
+  const url = `${API_URL}${path}`;
 
   const response = await fetch(url, {
     method: 'POST',
@@ -299,6 +306,7 @@ export async function streamAiExplain(
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let accumulated = '';
+  let end: AiStreamEnd | null = null;
   let buffer = '';
 
   while (true) {
@@ -313,13 +321,14 @@ export async function streamAiExplain(
       const trimmed = line.trim();
       if (!trimmed || trimmed === 'data: [DONE]') continue;
       if (trimmed.startsWith('data: ')) {
-        let parsed: { chunk?: string; error?: string };
+        let parsed: { chunk?: string; error?: string; done?: boolean } & AiStreamEnd;
         try {
           parsed = JSON.parse(trimmed.slice(6));
         } catch {
           continue; // ignore partial JSON chunks
         }
         if (parsed.error) throw new Error(parsed.error);
+        if (parsed.done) end = parsed;
         if (parsed.chunk) {
           accumulated += parsed.chunk;
           onChunk(parsed.chunk);
@@ -328,6 +337,25 @@ export async function streamAiExplain(
     }
   }
 
-  return accumulated;
+  return { text: accumulated, end };
 }
+
+export const streamAiExplain = (params: ExplainLessonParams, onChunk: (chunk: string) => void, signal?: AbortSignal) =>
+  streamAi('/ai/explain', params, onChunk, signal);
+
+/** Summarise and Ask share this daily limit. */
+export interface StudyToolAllowance {
+  limit: number;
+  remaining: number;
+  isSubscribed: boolean;
+  maxNotesLength?: number;
+  maxQuestionLength?: number;
+}
+
+export const studyToolsApi = {
+  allowance: () => api.get<{ data: StudyToolAllowance }>('/ai/study-tools/allowance').then((res) => res.data.data),
+  summarize: (text: string, onChunk: (chunk: string) => void, signal?: AbortSignal) => streamAi('/ai/summarize', { text }, onChunk, signal),
+  ask: (question: string, context: string, onChunk: (chunk: string) => void, signal?: AbortSignal) =>
+    streamAi('/ai/qa', { question, context: context || undefined }, onChunk, signal),
+};
 

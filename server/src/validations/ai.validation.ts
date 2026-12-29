@@ -1,9 +1,20 @@
 import { Request, Response, NextFunction } from 'express';
 
+/** Characters of notes sent with one request, about 5,000 words. */
+export const MAX_NOTES_LENGTH = 30_000;
+export const MAX_QUESTION_LENGTH = 2_000;
+
+const tooLong = (what: string, length: number, max: number): string =>
+  `${what} ${length.toLocaleString('en-GB')} characters long. The most is ${max.toLocaleString('en-GB')}.`;
+
 export const validateSummarize = (req: Request, res: Response, next: NextFunction): void => {
   const { text } = req.body;
   if (!text || typeof text !== 'string' || text.trim().length === 0) {
     res.status(400).json({ success: false, message: 'Text content is required for summarization.' });
+    return;
+  }
+  if (text.length > MAX_NOTES_LENGTH) {
+    res.status(400).json({ success: false, message: tooLong('Your text is', text.length, MAX_NOTES_LENGTH) });
     return;
   }
   next();
@@ -28,9 +39,21 @@ export const validateGenerateFlashcards = (req: Request, res: Response, next: Ne
 };
 
 export const validateQA = (req: Request, res: Response, next: NextFunction): void => {
-  const { question } = req.body;
+  const { question, context } = req.body;
   if (!question || typeof question !== 'string' || question.trim().length === 0) {
     res.status(400).json({ success: false, message: 'Question string is required.' });
+    return;
+  }
+  if (question.length > MAX_QUESTION_LENGTH) {
+    res.status(400).json({ success: false, message: tooLong('Your question is', question.length, MAX_QUESTION_LENGTH) });
+    return;
+  }
+  if (context !== undefined && context !== null && typeof context !== 'string') {
+    res.status(400).json({ success: false, message: 'Notes must be text.' });
+    return;
+  }
+  if (context && context.length > MAX_NOTES_LENGTH) {
+    res.status(400).json({ success: false, message: tooLong('Your notes are', context.length, MAX_NOTES_LENGTH) });
     return;
   }
   next();

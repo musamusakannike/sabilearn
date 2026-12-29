@@ -262,8 +262,8 @@ export const quotaText = (quota: StudyQuota) =>
 export function readingText(source: StudySource): string {
   if (source.status === 'failed') return source.error || 'We could not read this.';
   if (source.status === 'ready') return `${source.pageCount} page${source.pageCount === 1 ? '' : 's'} ready`;
-  if (!source.pageCount) return 'Getting ready to read…';
-  return `Reading page ${Math.min(source.pagesDone + 1, source.pageCount)} of ${source.pageCount}…`;
+  if (!source.pageCount) return 'Getting ready to read';
+  return `Reading page ${Math.min(source.pagesDone + 1, source.pageCount)} of ${source.pageCount}`;
 }
 
 export function errorText(error: unknown): string {

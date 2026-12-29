@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  studyToolAllowance,
   summarize,
   generateQuiz,
   generateQuizFromMaterials,
@@ -15,6 +16,7 @@ import {
 import { protect } from '../middlewares/auth.middleware';
 import { requireCourseAccess, resolveCourseIdFromParam, resolveCourseIdFromTopicParam } from '../middlewares/access.middleware';
 import multer from 'multer';
+import { takeStudyToolUse } from '../middlewares/studyToolLimit.middleware';
 import { checkGenerationQuota } from '../middlewares/courseQuota.middleware';
 import {
   validateSummarize,
@@ -54,7 +56,8 @@ const quizUpload = multer({
 router.use(protect);
 
 // Homepage & Study AI Features
-router.post('/summarize', validateSummarize, summarize);
+router.get('/study-tools/allowance', studyToolAllowance);
+router.post('/summarize', validateSummarize, takeStudyToolUse, summarize);
 router.post('/generate-quiz', validateGenerateQuiz, generateQuiz);
 router.post(
   '/generate-quiz/materials',
@@ -63,7 +66,7 @@ router.post(
   generateQuizFromMaterials
 );
 router.post('/generate-flashcards', validateGenerateFlashcards, generateFlashcards);
-router.post('/qa', validateQA, qa);
+router.post('/qa', validateQA, takeStudyToolUse, qa);
 router.post('/explain', validateExplainLesson, explainLesson);
 
 // Course & Topic Quiz Features

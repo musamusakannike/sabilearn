@@ -3,6 +3,8 @@ import { AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { StudyAiService } from '../services/studyAi.service';
 import { generateQuiz as generateQuizQuestions } from '../services/quizGenerator.service';
 import { getStudyPlan, quotaMessage, reserveGeneration } from '../middlewares/courseQuota.middleware';
+import { getStudyToolAllowance, returnStudyToolUse } from '../middlewares/studyToolLimit.middleware';
+import { MAX_NOTES_LENGTH, MAX_QUESTION_LENGTH } from '../validations/ai.validation';
 import { parseStudyOptions } from '../utils/studyOptions.util';
 import { DocumentProcessorService } from '../services/documentProcessor.service';
 import AiHistory from '../models/aiHistory.model';
@@ -26,6 +28,26 @@ function setupSSEHeaders(res: Response): void {
     (res as any).flushHeaders();
   }
 }
+
+/**
+ * GET /api/v1/ai/study-tools/allowance
+ * What is left today for Summarise and Ask, which share one limit.
+ */
+export const studyToolAllowance = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const allowance = await getStudyToolAllowance(req.user!);
+    res.status(200).json({
+      success: true,
+      data: { ...allowance, maxNotesLength: MAX_NOTES_LENGTH, maxQuestionLength: MAX_QUESTION_LENGTH },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 
 /**
  * POST /api/v1/ai/summarize
@@ -62,6 +84,7 @@ export const summarize = async (
           done: true,
           historyId: history._id,
           result: accumulated,
+          allowance: res.locals.studyToolAllowance,
         })}\n\n`
       );
       res.write('data: [DONE]\n\n');
@@ -84,10 +107,12 @@ export const summarize = async (
           prompt: history.prompt,
           result,
           createdAt: history.createdAt,
+          allowance: res.locals.studyToolAllowance,
         },
       });
     }
   } catch (error) {
+    await returnStudyToolUse(req, res);
     next(error);
   }
 };
@@ -345,6 +370,7 @@ export const qa = async (
           done: true,
           historyId: history._id,
           result: accumulated,
+          allowance: res.locals.studyToolAllowance,
         })}\n\n`
       );
       res.write('data: [DONE]\n\n');
@@ -368,10 +394,12 @@ export const qa = async (
           prompt: history.prompt,
           result,
           createdAt: history.createdAt,
+          allowance: res.locals.studyToolAllowance,
         },
       });
     }
   } catch (error) {
+    await returnStudyToolUse(req, res);
     next(error);
   }
 };

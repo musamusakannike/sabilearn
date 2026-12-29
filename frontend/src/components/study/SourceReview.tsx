@@ -1,8 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Dialog from '@/components/ui/Dialog';
-import Button from '@/components/ui/Button';
+import Dialog, { useConfirm } from '@/components/app/Dialog';
 import { errorText, studyApi, StudyPage, StudySource, StudySourceDetail } from '@/lib/study';
 
 const KIND: Record<StudyPage['kind'], string> = {
@@ -38,13 +37,16 @@ export default function SourceReview({ source, onClose }: { source: StudySource;
     };
   }, [source._id]);
 
+  const [confirm, confirmDialog] = useConfirm();
+
   const pages = detail?.pages ?? [];
   const page = pages.find((p) => p.number === number);
   const changed = !!page && draft !== page.text;
   const toCheck = pages.filter((p) => p.quality !== 'good').length;
 
-  const leave = (then: () => void) => {
-    if (!changed || confirm('Leave without saving your changes to this page?')) then();
+  const leave = async (then: () => void) => {
+    const go = !changed || (await confirm({ title: 'Leave without saving?', body: `Your changes to page ${number} will be lost.`, confirmLabel: 'Leave', cancelLabel: 'Keep editing', danger: true }));
+    if (go) then();
   };
   const open = (next: number) =>
     leave(() => {
@@ -81,66 +83,72 @@ export default function SourceReview({ source, onClose }: { source: StudySource;
   };
 
   return (
-    <Dialog open title={source.title} onClose={() => leave(onClose)} maxWidth="760px">
-      {!detail ? (
-        <p className="py-10 text-center text-sm">{message ?? 'Opening your notes…'}</p>
-      ) : (
-        <div className="space-y-4">
-          <p className="text-sm text-(--ink-500)">
-            {toCheck
+    <>
+      <Dialog
+        open
+        wide
+        title={source.title}
+        onClose={() => void leave(onClose)}
+        description={
+          detail
+            ? toCheck
               ? `${toCheck} page${toCheck === 1 ? ' has' : 's have'} words we were not sure about, marked [unclear]. Fix them for better results.`
-              : 'This is what we read. Correct anything that looks wrong.'}
-          </p>
-          <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Pages">
-            {pages.map((p) => (
-              <button
-                key={p.number}
-                type="button"
-                onClick={() => open(p.number)}
-                aria-current={p.number === number}
-                aria-label={`Page ${p.number}${p.quality === 'good' ? '' : ', needs checking'}`}
-                className={`relative h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border px-2 text-sm font-semibold ${
-                  p.number === number
-                    ? 'border-(--brand-violet) bg-(--brand-violet) text-white'
-                    : 'border-(--line) bg-(--surface-card) text-(--ink-700) hover:border-(--ink-300)'
-                }`}
-              >
-                {p.number}
-                {p.quality !== 'good' && <span className="absolute top-1 right-1 size-2 rounded-full bg-(--warning)" />}
-              </button>
-            ))}
+              : 'This is what we read. Correct anything that looks wrong.'
+            : undefined
+        }
+        footer={
+          page && (
+            <button type="button" disabled={!changed || saving} onClick={save} className="btn btn-gold">
+              {saving ? 'Saving' : 'Save page'}
+            </button>
+          )
+        }
+      >
+        {!detail ? (
+          <p role="status">{message ?? 'Opening your notes'}</p>
+        ) : (
+          <div className="grid grid-cols-1 gap-4">
+            <div data-scroll className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Pages">
+              {pages.map((p) => (
+                <button
+                  key={p.number}
+                  type="button"
+                  onClick={() => void open(p.number)}
+                  aria-current={p.number === number}
+                  aria-label={`Page ${p.number}${p.quality === 'good' ? '' : ', needs checking'}`}
+                  className={`h-11 min-w-11 shrink-0 rounded border-[1.5px] px-2 font-semibold ${
+                    p.number === number ? 'bg-(--brand-violet) text-white [--rule:var(--brand-violet)]' : 'text-(--ink-900) [--rule:var(--ink-500)]'
+                  }`}
+                >
+                  {p.number}
+                  {p.quality !== 'good' && '?'}
+                </button>
+              ))}
+            </div>
+            {page && (
+              <>
+                <div>
+                  <label htmlFor="page-text" className="mb-2 block font-semibold text-(--ink-900)">
+                    Page {page.number}, {KIND[page.kind].toLowerCase()}
+                  </label>
+                  <textarea id="page-text" value={draft} onChange={(event) => setDraft(event.target.value)} rows={12} placeholder="Nothing was found on this page. You can type it here." className="field" />
+                </div>
+                <div className="flex flex-wrap items-center gap-x-5">
+                  {detail.files.map((file, index) =>
+                    file.available ? (
+                      <button key={index} type="button" onClick={() => openOriginal(index)} className="text-link min-h-11">
+                        {detail.files.length === 1 ? 'See the original' : `Original ${index + 1}`}
+                      </button>
+                    ) : null
+                  )}
+                  <span role="status">{message}</span>
+                </div>
+              </>
+            )}
           </div>
-          {page && (
-            <>
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-semibold text-foreground">
-                  Page {page.number}, {KIND[page.kind].toLowerCase()}
-                </span>
-                <textarea
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  rows={13}
-                  placeholder="Nothing was found on this page. You can type it here."
-                  className="w-full resize-y rounded-xl border border-(--line) bg-(--surface-page) p-4 text-base leading-relaxed text-foreground outline-none focus:border-(--brand-violet)"
-                />
-              </label>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" size="sm" variant="ai" disabled={!changed || saving} onClick={save}>
-                  {saving ? 'Saving…' : 'Save page'}
-                </Button>
-                {detail.files.map((file, index) =>
-                  file.available ? (
-                    <Button key={index} type="button" size="sm" variant="ghost" onClick={() => openOriginal(index)}>
-                      {detail.files.length === 1 ? 'See the original' : `Original ${index + 1}`}
-                    </Button>
-                  ) : null
-                )}
-                <span role="status" className="text-sm text-(--ink-500)">{message}</span>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-    </Dialog>
+        )}
+      </Dialog>
+      {confirmDialog}
+    </>
   );
 }

@@ -1,7 +1,10 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { AlertCircle, Camera, Check, FileUp, Loader2, Plus, Trash2, X } from 'lucide-react';
+import { AlertCircle, Camera, Check, FileUp, Plus, Trash2, X } from 'lucide-react';
+import { useConfirm } from '@/components/app/Dialog';
+import Progress from '@/components/app/Progress';
+import { formatDate } from '@/lib/time';
 import { readingText, StudySource } from '@/lib/study';
 import { shrinkImage } from '@/lib/shrinkImage';
 import type { PendingUpload } from '@/lib/useStudyStudio';
@@ -32,6 +35,7 @@ export default function NotesPicker({
   const documentInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const [useRange, setUseRange] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -76,15 +80,11 @@ export default function NotesPicker({
     addFiles(event.target.files);
     event.target.value = '';
   };
-  const button =
-    'flex min-h-14 flex-1 cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-(--line) bg-(--surface-card) px-4 text-sm font-bold text-foreground transition-colors hover:border-(--brand-violet) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--brand-violet)';
-  const pageInput =
-    'h-11 w-20 rounded-lg border border-(--line) bg-(--surface-card) px-3 text-base text-foreground outline-none focus:border-(--brand-violet)';
 
   return (
     <section aria-labelledby="notes-heading">
-      <h2 id="notes-heading" className="text-base font-bold text-foreground">Your notes</h2>
-      <p className="mt-1 mb-3 text-sm text-(--ink-500)">
+      <h2 id="notes-heading" className="font-headline text-xl font-bold text-(--ink-900)">Your notes</h2>
+      <p className="mt-1 mb-3">
         Handwritten, typed or both. {limits}
       </p>
       <input ref={documentInput} type="file" multiple hidden accept={DOCUMENTS} onChange={onPicked} />
@@ -101,46 +101,44 @@ export default function NotesPicker({
           setDragging(false);
           addFiles(event.dataTransfer.files);
         }}
-        className={`rounded-2xl border-2 border-dashed p-4 transition-colors ${
-          dragging ? 'border-(--brand-violet) bg-(--brand-violet-100)' : 'border-(--line) bg-(--surface-page)'
-        }`}
+        className={`rounded-md border-2 border-dashed p-4 sm:p-6 ${dragging ? 'bg-(--brand-violet-100) [--rule:var(--brand-violet)]' : '[--rule:var(--ink-500)]'}`}
       >
         <div className="flex flex-col gap-2.5 sm:flex-row">
-          <button type="button" className={button} onClick={() => pick(documentInput)}>
-            <FileUp className="size-5 text-(--brand-violet)" aria-hidden /> PDF, Word or slides
+          <button type="button" className="btn btn-outline flex-1" onClick={() => pick(documentInput)}>
+            <FileUp className="size-5" aria-hidden /> PDF, Word or slides
           </button>
-          <button type="button" className={button} onClick={() => pick(photoInput)}>
-            <Camera className="size-5 text-(--brand-violet)" aria-hidden /> Photos of notes
+          <button type="button" className="btn btn-outline flex-1" onClick={() => pick(photoInput)}>
+            <Camera className="size-5" aria-hidden /> Photos of notes
           </button>
         </div>
-        <div className="mt-3 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2 text-sm text-(--ink-700)">
-          <label className="inline-flex cursor-pointer items-center gap-2 font-medium">
+        <div className="mt-3 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2 text-(--ink-900)">
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 font-medium">
             <input
               type="checkbox"
               checked={useRange}
               onChange={(event) => setUseRange(event.target.checked)}
-              className="size-4 accent-(--brand-violet)"
+              className="size-5 accent-(--brand-violet)"
             />
             Read only some pages
           </label>
           {useRange && (
             <span className="inline-flex items-center gap-2">
-              <input type="number" min={1} inputMode="numeric" aria-label="First page" placeholder="From" value={from} onChange={(e) => setFrom(e.target.value)} className={pageInput} />
+              <input type="number" min={1} inputMode="numeric" aria-label="First page" placeholder="From" value={from} onChange={(e) => setFrom(e.target.value)} className="field w-24!" />
               to
-              <input type="number" min={1} inputMode="numeric" aria-label="Last page" placeholder="To" value={to} onChange={(e) => setTo(e.target.value)} className={pageInput} />
+              <input type="number" min={1} inputMode="numeric" aria-label="Last page" placeholder="To" value={to} onChange={(e) => setTo(e.target.value)} className="field w-24!" />
             </span>
           )}
-          {useRange && <span className="basis-full text-(--ink-500)">Set the pages first, then add your file.</span>}
+          {useRange && <span className="basis-full text-(--ink-700)">Set the pages first, then add your file.</span>}
         </div>
       </div>
 
       {(pending.length > 0 || chosen.length > 0) && (
-        <ul className="mt-3 space-y-2" aria-live="polite">
+        <ul className="mt-4 border-t" aria-live="polite">
           {pending.map((item) => (
             <Row
               key={item.id}
               title={item.name}
-              detail={item.error ?? (item.progress >= 1 ? 'Checking the file…' : `Sending ${Math.round(item.progress * 100)}%`)}
+              detail={item.error ?? (item.progress >= 1 ? 'Checking the file' : `Sending ${Math.round(item.progress * 100)}%`)}
               state={item.error ? 'failed' : 'busy'}
               progress={item.error ? undefined : item.progress}
               actions={item.error && <IconButton label={`Dismiss ${item.name}`} onClick={() => onDismissPending(item.id)} icon={<X className="size-4" />} />}
@@ -156,7 +154,7 @@ export default function NotesPicker({
               actions={
                 <>
                   {source.status === 'ready' && (
-                    <button type="button" onClick={() => onReview(source)} className="min-h-11 cursor-pointer px-2 text-sm font-semibold text-(--brand-violet) hover:underline">
+                    <button type="button" onClick={() => onReview(source)} className="text-link min-h-11 px-2">
                       Check text
                     </button>
                   )}
@@ -173,32 +171,39 @@ export default function NotesPicker({
       )}
 
       {earlier.length > 0 && (
-        <details className="mt-3 rounded-xl border border-(--line) bg-(--surface-card)">
-          <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-semibold text-(--ink-700)">
+        <details className="mt-3">
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-(--ink-900) underline underline-offset-4">
             Use notes you added before ({earlier.length})
           </summary>
-          <ul className="divide-y divide-(--line) border-t border-(--line)">
+          <ul className="border-t">
             {earlier.map((source) => (
-              <li key={source._id} className="flex items-center gap-1 py-1 pr-2 pl-4">
+              <li key={source._id} className="flex items-center gap-1 border-b py-2">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">{source.title}</p>
-                  <p className="text-xs text-(--ink-500)">
-                    {source.pageCount} page{source.pageCount === 1 ? '' : 's'}, {new Date(source.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                  <p className="truncate font-semibold text-(--ink-900)">{source.title}</p>
+                  <p className="text-sm">
+                    {source.pageCount} page{source.pageCount === 1 ? '' : 's'}, {formatDate(source.createdAt)}
                   </p>
                 </div>
                 <IconButton
                   label={`Delete ${source.title}`}
-                  onClick={() => {
-                    if (confirm(`Delete "${source.title}"? Courses and quizzes you made from it will stay.`)) onRemove(source._id);
+                  onClick={async () => {
+                    const yes = await confirm({
+                      title: `Delete ${source.title}?`,
+                      body: 'Courses and quizzes you made from these notes will stay.',
+                      confirmLabel: 'Delete notes',
+                      danger: true,
+                    });
+                    if (yes) onRemove(source._id);
                   }}
                   icon={<Trash2 className="size-4" />}
                 />
-                <IconButton label={`Use ${source.title}`} onClick={() => onToggle(source._id)} icon={<Plus className="size-5 text-(--brand-violet)" />} />
+                <IconButton label={`Use ${source.title}`} onClick={() => onToggle(source._id)} icon={<Plus className="size-5" />} />
               </li>
             ))}
           </ul>
         </details>
       )}
+      {confirmDialog}
     </section>
   );
 }
@@ -210,7 +215,7 @@ function IconButton({ label, onClick, icon }: { label: string; onClick: () => vo
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-(--ink-500) transition-colors hover:bg-(--surface-sunken) hover:text-foreground"
+      className="icon-btn"
     >
       {icon}
     </button>
@@ -225,22 +230,17 @@ function Row({ title, detail, state, progress, actions }: {
   actions?: React.ReactNode;
 }) {
   return (
-    <li className={`overflow-hidden rounded-xl border bg-(--surface-card) ${state === 'failed' ? 'border-(--danger)/40' : 'border-(--line)'}`}>
-      <div className="flex items-center gap-3 py-2 pr-2 pl-4">
-        {state === 'busy' && <Loader2 className="size-5 shrink-0 animate-spin text-(--brand-violet)" aria-hidden />}
-        {state === 'ready' && <Check className="size-5 shrink-0 text-(--success)" aria-hidden />}
-        {state === 'failed' && <AlertCircle className="size-5 shrink-0 text-(--danger)" aria-hidden />}
+    <li className="border-b py-2">
+      <div className="flex items-center gap-3">
+        {state === 'ready' && <Check className="size-5 shrink-0 text-(--success-text)" strokeWidth={3} aria-hidden />}
+        {state === 'failed' && <AlertCircle className="size-5 shrink-0 text-(--danger-text)" aria-hidden />}
         <div className="min-w-0 flex-1 py-1">
-          <p className="truncate text-sm font-semibold text-foreground">{title}</p>
-          <p className={`text-sm ${state === 'failed' ? 'text-(--danger)' : 'text-(--ink-500)'}`}>{detail}</p>
+          <p className="truncate font-semibold text-(--ink-900)">{title}</p>
+          <p className={state === 'failed' ? 'text-(--danger-text)' : ''}>{detail}</p>
         </div>
         {actions}
       </div>
-      {progress !== undefined && (
-        <div className="h-1 bg-(--surface-sunken)">
-          <div className="h-full bg-(--brand-violet) transition-[width] duration-500" style={{ width: `${Math.max(3, progress * 100)}%` }} />
-        </div>
-      )}
+      {progress !== undefined && <Progress value={Math.max(3, progress * 100)} label={`${title}: ${detail}`} className="mt-1 mb-2" />}
     </li>
   );
 }
