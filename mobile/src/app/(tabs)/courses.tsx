@@ -164,7 +164,7 @@ export default function CoursesScreen() {
             <IconAdjustmentsHorizontal size={24} color={active ? color.white : color.ink900} />
           </IconButton>
         </View>
-        {shelf === 'catalogue' ? <Choice label="" value={subject} onChange={setSubject} items={SUBJECTS} /> : null}
+        {shelf === 'catalogue' ? <Choice even hideLabel label="Subject" value={subject} onChange={setSubject} items={SUBJECTS} /> : null}
       </View>
 
       {data ? (

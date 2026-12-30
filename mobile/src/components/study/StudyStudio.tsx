@@ -1,21 +1,28 @@
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { IconChevronDown } from '@tabler/icons-react-native';
-import Button from '@/components/ui/Button';
-import NotesPicker from './NotesPicker';
-import SourceReview from './SourceReview';
-import { CardChoice, PillChoice, PillMulti } from './OptionFields';
-import { useStudyStudio } from '@/lib/useStudyStudio';
+import { color, TOUCH } from '@/theme';
+import * as haptics from '@/lib/haptics';
 import {
   applyGoal, DEFAULT_OPTIONS, describeRequest, DIFFICULTIES, EXTRAS, FEEDBACK, GOALS, LANGUAGES, LENGTHS, LEVELS,
-  QUESTION_COUNTS, QUESTION_STYLES, quotaText, STRICTNESS, StudyJob, StudyKind, StudyOptions, StudySource, TIME_LIMITS, TONES,
-  VISIBILITIES, Visibility,
+  QUESTION_COUNTS, QUESTION_STYLES, quotaText, STRICTNESS, type StudyJob, type StudyKind, type StudyOptions, type StudyQuota, type StudySource, TIME_LIMITS, TONES,
+  VISIBILITIES, type Visibility,
 } from '@/lib/study';
-import { fontFamilies, fontSizes, spacing } from '@/theme';
-import { AI, BORDER, FAINT, INK, MUTED } from '@/theme/brand';
-import * as haptics from '@/lib/haptics';
+import { useStudyStudio } from '@/lib/useStudyStudio';
+import Button from '@/components/app/Button';
+import Choice, { MultiChoice } from '@/components/app/Choice';
+import Field from '@/components/app/Field';
+import Progress from '@/components/app/Progress';
+import { ErrorState, Problem, Working } from '@/components/app/States';
+import { Body, Small, Strong, Subheading, TextLink } from '@/components/app/Text';
+import NotesPicker from './NotesPicker';
+import SourceReview from './SourceReview';
 
+const COUNTS = QUESTION_COUNTS.map((value) => ({ value, label: String(value) }));
+const LIMITS = TIME_LIMITS.map((value) => ({ value, label: value ? `${value} min` : 'No limit' }));
+
+/** Turns notes or a topic into a quiz or a course. */
 export default function StudyStudio({ kind }: { kind: StudyKind }) {
   const [options, setOptions] = useState<StudyOptions>(DEFAULT_OPTIONS);
   const [about, setAbout] = useState('');
@@ -29,22 +36,22 @@ export default function StudyStudio({ kind }: { kind: StudyKind }) {
     (job: StudyJob) => {
       // This screen stays mounted under others. Never pull the student out of what they opened since;
       // the notification tells them it is ready.
-      if (!navigation.isFocused()) return;
+      if (!navigation.isFocused() || !job.resultId) return;
       haptics.success();
-      router.push((job.kind === 'course' ? `/course/${job.resultId}` : `/ai-quiz/${job.resultId}`) as any);
+      router.push(job.kind === 'course' ? { pathname: '/course/[id]', params: { id: job.resultId } } : { pathname: '/ai-quiz/[id]', params: { id: job.resultId } });
     },
     [navigation]
   );
   const studio = useStudyStudio(openResult);
   const { quota, chosen, job } = studio;
 
-  const set = <K extends keyof StudyOptions>(key: K) => (value: StudyOptions[K]) => setOptions((o) => ({ ...o, [key]: value }));
+  const set = <K extends keyof StudyOptions>(key: K) => (value: StudyOptions[K]) => setOptions((current) => ({ ...current, [key]: value }));
 
-  const ready = chosen.filter((s) => s.status === 'ready');
-  const uploading = studio.pending.some((p) => !p.error);
-  const hasNotes = uploading || chosen.some((s) => s.status !== 'failed');
-  const stillReading = uploading || chosen.some((s) => s.status === 'reading');
-  const pageCount = ready.reduce((sum, s) => sum + s.pageCount, 0);
+  const ready = chosen.filter((source) => source.status === 'ready');
+  const uploading = studio.pending.some((item) => !item.error);
+  const hasNotes = uploading || chosen.some((source) => source.status !== 'failed');
+  const stillReading = uploading || chosen.some((source) => source.status === 'reading');
+  const pageCount = ready.reduce((sum, source) => sum + source.pageCount, 0);
   const usedUp = quota?.remaining === 0;
   const canStart = !stillReading && !usedUp && (ready.length > 0 || about.trim().length > 0);
 
@@ -53,7 +60,7 @@ export default function StudyStudio({ kind }: { kind: StudyKind }) {
     void studio.generate({
       kind,
       title: title.trim() || (ready.length ? '' : topic.slice(0, 160)),
-      sourceIds: ready.map((s) => s._id),
+      sourceIds: ready.map((source) => source._id),
       options: { ...options, focus: topic },
       visibility: kind === 'course' ? visibility : 'private',
     });
@@ -61,42 +68,20 @@ export default function StudyStudio({ kind }: { kind: StudyKind }) {
 
   if (job) {
     return (
-      <View style={styles.panel} accessibilityLiveRegion="polite">
-        <View style={styles.progressHead}>
-          <ActivityIndicator color={AI} />
-          <Text style={styles.heading}>Making your {job.kind}</Text>
-        </View>
-        <View style={styles.track}><View style={[styles.bar, { width: `${Math.max(4, job.progress)}%` }]} /></View>
-        <Text style={styles.body}>{job.stage || 'Waiting for a free spot'}…</Text>
-        <Text style={styles.hint}>You can leave this screen. We will notify you when it is ready.</Text>
+      <View>
+        <Working title={`Making your ${job.kind}`}>{job.stage || 'Waiting for a free spot'}</Working>
+        <Progress value={Math.max(4, job.progress)} label={`Making your ${job.kind}`} />
+        <Body style={styles.leave}>You can leave this screen. We will notify you when it is ready.</Body>
       </View>
     );
   }
 
-  const limits = quota
-    ? `Up to ${quota.maxPages} pages${quota.maxScannedPages < quota.maxPages ? `, or ${quota.maxScannedPages} if scanned or handwritten` : ''}.`
-    : '';
+  const limits = quota ? `Up to ${quota.maxPages} pages${quota.maxScannedPages < quota.maxPages ? `, or ${quota.maxScannedPages} if scanned or handwritten` : ''}.` : '';
 
   return (
-    <View style={styles.wrap}>
-      {quota && (
-        <View style={[styles.quota, usedUp && styles.quotaUsed]}>
-          <Text style={[styles.body, styles.flex]}>
-            {usedUp ? `You have used all ${quota.dailyLimit}${quota.isSubscribed ? ' for today' : ' free ones this month'}` : quotaText(quota)}
-          </Text>
-          {!quota.isSubscribed && (
-            <Pressable accessibilityRole="button" onPress={() => router.push('/subscribe' as any)} style={styles.linkButton}>
-              <Text style={styles.link}>Get 5 every day</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
-      {studio.loadFailed && (
-        <View style={styles.quota}>
-          <Text style={[styles.body, styles.flex]}>We could not load your notes.</Text>
-          <Pressable accessibilityRole="button" onPress={() => void studio.reload()} style={styles.linkButton}><Text style={styles.link}>Try again</Text></Pressable>
-        </View>
-      )}
+    <View style={styles.form}>
+      {quota ? <Allowance quota={quota} /> : null}
+      {studio.loadFailed ? <ErrorState title="Your notes did not load" onRetry={() => void studio.reload()} /> : null}
 
       <NotesPicker
         chosen={chosen}
@@ -113,21 +98,21 @@ export default function StudyStudio({ kind }: { kind: StudyKind }) {
       <Field
         label={hasNotes ? 'Focus on one part (optional)' : 'Or type a topic'}
         value={about}
-        onChange={setAbout}
+        onChangeText={setAbout}
         maxLength={300}
-        placeholder={hasNotes ? 'e.g. Chapter 4, limiting factors' : 'e.g. Photosynthesis for 100 level Biology'}
+        placeholder={hasNotes ? 'e.g. Chapter 4, limiting factors' : 'e.g. Photosynthesis for 100 level'}
       />
 
-      <CardChoice label="What do you need?" choices={GOALS} value={options.goal} onChange={(goal) => setOptions((o) => applyGoal(o, goal))} />
-      {hasNotes && <CardChoice label="How closely should it follow your notes?" choices={STRICTNESS} value={options.strictness} onChange={set('strictness')} />}
+      <Choice stacked label="What do you need?" items={GOALS} value={options.goal} onChange={(goal) => setOptions((current) => applyGoal(current, goal))} />
+      {hasNotes ? <Choice stacked label="How closely should it follow your notes?" items={STRICTNESS} value={options.strictness} onChange={set('strictness')} /> : null}
 
       {kind === 'course' ? (
-        <PillChoice label="How long?" choices={LENGTHS.map((l) => ({ value: l.value, label: `${l.label}, ${l.hint}` }))} value={options.length} onChange={set('length')} />
+        <Choice stacked label="How long?" items={LENGTHS} value={options.length} onChange={set('length')} />
       ) : (
         <>
-          <PillChoice label="How many questions?" choices={QUESTION_COUNTS.map((n) => ({ value: n, label: String(n) }))} value={options.questionCount} onChange={set('questionCount')} />
-          <PillChoice label="Time limit" choices={TIME_LIMITS.map((n) => ({ value: n, label: n ? `${n} min` : 'No limit' }))} value={options.timeLimitMinutes} onChange={set('timeLimitMinutes')} />
-          <PillChoice label="When should answers show?" choices={FEEDBACK} value={options.feedback} onChange={set('feedback')} />
+          <Choice label="How many questions?" items={COUNTS} value={options.questionCount} onChange={set('questionCount')} />
+          <Choice label="Time limit" items={LIMITS} value={options.timeLimitMinutes} onChange={set('timeLimitMinutes')} />
+          <Choice label="When should answers show?" items={FEEDBACK} value={options.feedback} onChange={set('feedback')} />
         </>
       )}
 
@@ -135,108 +120,80 @@ export default function StudyStudio({ kind }: { kind: StudyKind }) {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: showMore }}
+          aria-expanded={showMore}
           onPress={() => {
             haptics.light();
-            setShowMore((v) => !v);
+            setShowMore(!showMore);
           }}
           style={styles.moreHead}
         >
-          <Text style={[styles.label, styles.flex]}>More options</Text>
-          <View style={showMore && styles.flipped}><IconChevronDown size={20} color={MUTED} /></View>
-        </Pressable>
-        {showMore && (
-          <View style={styles.moreBody}>
-            {kind === 'quiz' && (
-              <>
-                <PillChoice label="Difficulty" choices={DIFFICULTIES} value={options.quizDifficulty} onChange={set('quizDifficulty')} />
-                <PillMulti label="Kinds of question" atLeastOne choices={QUESTION_STYLES} value={options.questionStyles} onChange={set('questionStyles')} />
-              </>
-            )}
-            <PillChoice label="How well do you know this already?" choices={LEVELS} value={options.level} onChange={set('level')} />
-            {kind === 'course' && (
-              <>
-                <PillMulti label="Include in lessons" choices={EXTRAS} value={options.extras} onChange={set('extras')} />
-                <PillChoice label="Writing style" choices={TONES} value={options.tone} onChange={set('tone')} />
-              </>
-            )}
-            <PillChoice label="Language" choices={LANGUAGES} value={options.language} onChange={set('language')} />
-            {kind === 'course' && <PillChoice label="Who can see it?" choices={VISIBILITIES} value={visibility} onChange={setVisibility} />}
-            <Field label="Name it" value={title} onChange={setTitle} maxLength={160} placeholder="Leave empty and we will name it" />
-            <Field
-              label="Anything else we should know?"
-              value={options.instructions}
-              onChange={set('instructions')}
-              maxLength={2000}
-              multiline
-              placeholder="e.g. My lecturer likes questions on definitions and dates"
-            />
+          <Subheading style={styles.fill}>More options</Subheading>
+          <View style={showMore && styles.flipped}>
+            <IconChevronDown size={24} color={color.ink900} />
           </View>
-        )}
+        </Pressable>
+        {showMore ? (
+          <View style={styles.moreBody}>
+            {kind === 'quiz' ? (
+              <>
+                <Choice label="Difficulty" items={DIFFICULTIES} value={options.quizDifficulty} onChange={set('quizDifficulty')} />
+                <MultiChoice label="Kinds of question" atLeastOne items={QUESTION_STYLES} value={options.questionStyles} onChange={set('questionStyles')} />
+              </>
+            ) : null}
+            <Choice label="How well do you know this already?" items={LEVELS} value={options.level} onChange={set('level')} />
+            {kind === 'course' ? (
+              <>
+                <MultiChoice label="Include in lessons" items={EXTRAS} value={options.extras} onChange={set('extras')} />
+                <Choice label="Writing style" items={TONES} value={options.tone} onChange={set('tone')} />
+              </>
+            ) : null}
+            <Choice label="Language" items={LANGUAGES} value={options.language} onChange={set('language')} />
+            {kind === 'course' ? <Choice label="Who can see it?" items={VISIBILITIES} value={visibility} onChange={setVisibility} /> : null}
+            <Field label="Name it" hint="Leave this empty and we will name it." value={title} onChangeText={setTitle} maxLength={160} />
+            <Field label="Anything else we should know?" value={options.instructions} onChangeText={set('instructions')} maxLength={2000} multiline placeholder="e.g. My lecturer likes questions on definitions and dates" />
+          </View>
+        ) : null}
       </View>
 
-      <View style={styles.summary}>
-        <Text style={styles.body}><Text style={styles.bold}>You will get: </Text>{describeRequest(kind, options, pageCount)}</Text>
-        {studio.error ? <Text accessibilityRole="alert" style={styles.error}>{studio.error}</Text> : null}
-        <Button fullWidth variant="ai" size="lg" disabled={!canStart} loading={studio.starting} onPress={submit}>
-          {stillReading ? 'Reading your notes…' : kind === 'course' ? 'Make my course' : 'Make my quiz'}
+      <View style={styles.finish}>
+        <Body tone="strong">
+          <Strong>You will get: </Strong>
+          {describeRequest(kind, options, pageCount)}
+        </Body>
+        <Problem>{studio.error}</Problem>
+        <Button disabled={!canStart} busy={studio.starting && 'Starting'} onPress={submit}>
+          {stillReading ? 'Reading your notes' : kind === 'course' ? 'Make my course' : 'Make my quiz'}
         </Button>
-        {!canStart && !stillReading && !usedUp ? <Text style={[styles.hint, styles.centred]}>Add notes or type a topic to start.</Text> : null}
+        {!canStart && !stillReading && !usedUp ? <Small>Add notes or type a topic to start.</Small> : null}
       </View>
 
-      {reviewing && <SourceReview source={reviewing} onClose={() => setReviewing(null)} />}
+      {reviewing ? <SourceReview source={reviewing} onClose={() => setReviewing(null)} /> : null}
     </View>
   );
 }
 
-function Field({ label, value, onChange, placeholder, maxLength, multiline }: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  placeholder: string;
-  maxLength: number;
-  multiline?: boolean;
-}) {
+function Allowance({ quota }: { quota: StudyQuota }) {
+  const usedUp = quota.remaining === 0;
   return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChange}
-        maxLength={maxLength}
-        multiline={multiline}
-        placeholder={placeholder}
-        placeholderTextColor={FAINT}
-        style={[styles.input, multiline && styles.inputTall]}
-      />
+    <View>
+      <Body tone={usedUp ? 'danger' : 'strong'}>{usedUp ? `You have used all ${quota.dailyLimit}${quota.isSubscribed ? ' for today' : ' free ones this month'}.` : `${quotaText(quota)}.`}</Body>
+      {!quota.isSubscribed ? (
+        <TextLink onPress={() => router.push('/subscribe')} style={styles.link}>
+          Get 5 every day
+        </TextLink>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: spacing.xl },
-  flex: { flex: 1 },
-  centred: { textAlign: 'center' },
-  heading: { fontSize: fontSizes.md, fontFamily: fontFamilies.sansBold, color: INK },
-  label: { fontSize: fontSizes.sm, fontFamily: fontFamilies.sansSemiBold, color: INK },
-  body: { fontSize: fontSizes.sm, lineHeight: 21, fontFamily: fontFamilies.sansMedium, color: INK },
-  bold: { fontFamily: fontFamilies.sansBold },
-  hint: { fontSize: fontSizes.sm, lineHeight: 20, fontFamily: fontFamilies.sans, color: MUTED },
-  error: { fontSize: fontSizes.sm, lineHeight: 20, fontFamily: fontFamilies.sansMedium, color: '#C93A3F' },
-  link: { fontSize: fontSizes.sm, fontFamily: fontFamilies.sansSemiBold, color: AI },
-  linkButton: { minHeight: 44, justifyContent: 'center' },
-  quota: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.base, borderRadius: 14, borderWidth: 1.5, borderColor: BORDER, backgroundColor: '#FFFFFF' },
-  quotaUsed: { backgroundColor: '#FEF3C7', borderColor: '#F5D78A' },
-  field: { gap: spacing.sm },
-  input: { minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: BORDER, backgroundColor: '#FFFFFF', paddingHorizontal: spacing.base, paddingVertical: spacing.md, fontSize: fontSizes.base, fontFamily: fontFamilies.sans, color: INK },
-  inputTall: { minHeight: 96, textAlignVertical: 'top' },
-  more: { borderRadius: 16, borderWidth: 1.5, borderColor: BORDER, backgroundColor: '#FFFFFF' },
-  moreHead: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: spacing.base },
-  moreBody: { gap: spacing.lg, padding: spacing.base, borderTopWidth: 1, borderTopColor: BORDER },
+  form: { gap: 30 },
+  leave: { marginTop: 14 },
+  link: { minHeight: TOUCH, paddingTop: 12 },
+  fill: { flex: 1 },
+  more: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: color.line },
+  moreHead: { minHeight: 60, flexDirection: 'row', alignItems: 'center' },
   flipped: { transform: [{ rotate: '180deg' }] },
-  summary: { gap: spacing.md, padding: spacing.base, borderRadius: 18, backgroundColor: '#EFEDFD' },
-  panel: { gap: spacing.md, padding: spacing.xl, borderRadius: 18, borderWidth: 1.5, borderColor: BORDER, backgroundColor: '#FFFFFF' },
-  progressHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  track: { height: 10, borderRadius: 5, backgroundColor: '#F0F0F5', overflow: 'hidden' },
-  bar: { height: 10, borderRadius: 5, backgroundColor: AI },
+  moreBody: { gap: 26, paddingTop: 6, paddingBottom: 28 },
+  finish: { gap: 14 },
 });

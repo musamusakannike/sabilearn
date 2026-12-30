@@ -16,11 +16,13 @@ interface RowProps {
   opens?: boolean;
   left?: React.ReactNode;
   label?: string;
+  /** A second button at the end, such as delete. */
+  action?: React.ReactNode;
 }
 
 /** One line of a ruled list. */
-export default function Row({ title, detail, value, onPress, danger, opens = true, left, label }: RowProps) {
-  return (
+export default function Row({ title, detail, value, onPress, danger, opens = true, left, label, action }: RowProps) {
+  const line = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -28,7 +30,7 @@ export default function Row({ title, detail, value, onPress, danger, opens = tru
         haptics.light();
         onPress();
       }}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, action ? styles.beside : null, pressed && styles.pressed]}
     >
       {left}
       <View style={styles.words}>
@@ -40,6 +42,13 @@ export default function Row({ title, detail, value, onPress, danger, opens = tru
       {value ? <Small style={styles.value}>{value}</Small> : null}
       {opens ? <IconChevronRight size={20} color={color.ink500} /> : null}
     </Pressable>
+  );
+  if (!action) return line;
+  return (
+    <View style={styles.withAction}>
+      {line}
+      {action}
+    </View>
   );
 }
 
@@ -73,6 +82,8 @@ export const List = ({ children }: { children: React.ReactNode }) => <View style
 const styles = StyleSheet.create({
   list: { borderTopWidth: 1, borderTopColor: color.line },
   row: { minHeight: TOUCH + 12, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: color.line },
+  beside: { flex: 1, minWidth: 0, borderBottomWidth: 0 },
+  withAction: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: color.line },
   pressed: { backgroundColor: color.sunken },
   words: { flex: 1, minWidth: 0, gap: 1 },
   title: { fontSize: 17 },

@@ -84,6 +84,7 @@ export default function RegisterScreen() {
         />
         <Field ref={password} label="Password" hint="At least 8 characters" password autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" {...bind('password')} />
         <Choice
+          even
           label="How would you rate yourself?"
           items={LEVELS}
           value={level}

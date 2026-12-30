@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import {
-  IconAlertCircle, IconCamera, IconChevronDown, IconCircleCheck, IconFileUpload, IconPhoto, IconPlus, IconTrash, IconX,
-} from '@tabler/icons-react-native';
-import { readingText, StudySource } from '@/lib/study';
-import type { PendingUpload } from '@/lib/useStudyStudio';
-import Button from '@/components/ui/Button';
-import { fontFamilies, fontSizes, spacing } from '@/theme';
-import { AI, BORDER, FAINT, INK, MUTED } from '@/theme/brand';
+import { IconAlertCircle, IconCamera, IconCheck, IconChevronDown, IconFileUpload, IconPhoto, IconPlus, IconTrash, IconX } from '@tabler/icons-react-native';
+import { color, TOUCH } from '@/theme';
 import * as haptics from '@/lib/haptics';
+import { readingText, type StudySource } from '@/lib/study';
+import { formatDate } from '@/lib/time';
+import type { PendingUpload } from '@/lib/useStudyStudio';
+import Button from '@/components/app/Button';
+import Field from '@/components/app/Field';
+import IconButton from '@/components/app/IconButton';
+import Progress from '@/components/app/Progress';
+import { SwitchRow } from '@/components/app/Row';
+import { useConfirm } from '@/components/app/Sheet';
+import { Problem } from '@/components/app/States';
+import { Small, Strong, Subheading, TextLink } from '@/components/app/Text';
 
 const MB = 1024 * 1024;
 const MAX_FILE_MB = 35;
@@ -29,6 +34,8 @@ interface LocalFile {
   uri: string;
   name: string;
   type: string;
+  /** Only in a browser. */
+  file?: File;
 }
 
 interface Props {
@@ -43,20 +50,23 @@ interface Props {
   onReview: (source: StudySource) => void;
 }
 
-const attach = (form: FormData, file: LocalFile) =>
-  form.append('files', {
-    uri: Platform.OS === 'ios' ? file.uri.replace('file://', '') : file.uri,
-    name: file.name,
-    type: file.type,
-  } as any);
+function attach(form: FormData, { uri, name, type, file }: LocalFile) {
+  if (file) return form.append('files', file, name);
+  // React Native sends the file at this address. The browser types do not know about that.
+  form.append('files', { uri: Platform.OS === 'ios' ? uri.replace('file://', '') : uri, name, type } as unknown as Blob);
+}
 
 const IMAGE_TYPES: Record<string, string> = { png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
+
 const toFile = (asset: ImagePicker.ImagePickerAsset, index: number): LocalFile => {
+  if (asset.file) return { uri: asset.uri, name: asset.file.name, type: asset.file.type, file: asset.file };
   // Go by the saved file: `fileName` can still carry the original's extension.
   const extension = asset.uri.split('.').pop()?.toLowerCase() ?? '';
   const type = IMAGE_TYPES[extension];
   return { uri: asset.uri, name: `page-${index + 1}.${type ? extension : 'jpg'}`, type: type ?? 'image/jpeg' };
 };
+
+const pagesText = (count: number) => `${count} page${count === 1 ? '' : 's'}`;
 
 export default function NotesPicker({ chosen, earlier, pending, limits, upload, onDismissPending, onToggle, onRemove, onReview }: Props) {
   /** Photos taken one after another, sent together as one set of notes. */
@@ -65,15 +75,24 @@ export default function NotesPicker({ chosen, earlier, pending, limits, upload, 
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [showEarlier, setShowEarlier] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [cameraOff, setCameraOff] = useState(false);
+  const [ask, dialog] = useConfirm();
 
   // Android can close the app while the camera is open; pick the photo back up.
   useEffect(() => {
+    if (Platform.OS !== 'android') return;
     ImagePicker.getPendingResultAsync()
       .then((result) => {
         if (result && 'assets' in result && result.assets) setShots(result.assets.map(toFile));
       })
       .catch(() => {});
   }, []);
+
+  const begin = () => {
+    setProblem('');
+    setCameraOff(false);
+  };
 
   const sendPhotos = (files: LocalFile[]) =>
     void upload(files.length === 1 ? 'Photo of notes' : `${files.length} photos of notes`, async () => {
@@ -84,24 +103,20 @@ export default function NotesPicker({ chosen, earlier, pending, limits, upload, 
     });
 
   const takePhoto = async () => {
+    begin();
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert('Camera is off', 'Allow the camera in Settings to take photos of your notes.', [
-          { text: 'Not now', style: 'cancel' },
-          { text: 'Open Settings', onPress: () => void Linking.openSettings() },
-        ]);
-        return;
-      }
+      if (!permission.granted) return setCameraOff(true);
       const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: PHOTO_QUALITY });
       if (result.canceled) return;
       setShots((list) => [...list, ...result.assets.map((asset, i) => toFile(asset, list.length + i))]);
     } catch {
-      Alert.alert('The camera did not open', 'Try again, or choose photos you already have.');
+      setProblem('The camera did not open. Try again, or choose photos you already have.');
     }
   };
 
   const pickPhotos = async () => {
+    begin();
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
@@ -113,152 +128,170 @@ export default function NotesPicker({ chosen, earlier, pending, limits, upload, 
         preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       });
       if (result.canceled) return;
-      if (result.assets.length > MAX_PHOTOS) return Alert.alert('Too many photos', `Add up to ${MAX_PHOTOS} at a time.`);
+      if (result.assets.length > MAX_PHOTOS) return setProblem(`Add up to ${MAX_PHOTOS} photos at a time.`);
       sendPhotos(result.assets.map(toFile));
     } catch {
-      Alert.alert('Your photos did not open', 'Try again, or take a new photo.');
+      setProblem('Your photos did not open. Try again, or take a new photo.');
     }
   };
 
   const pickDocuments = async () => {
-    if (useRange && from && to && Number(from) > Number(to)) {
-      return Alert.alert('Check the pages', 'The first page must come before the last page.');
-    }
+    begin();
+    if (useRange && from && to && Number(from) > Number(to)) return setProblem('The first page must come before the last page.');
     try {
       const result = await DocumentPicker.getDocumentAsync({ type: DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
       if (result.canceled) return;
       const tooBig = result.assets.find((asset) => (asset.size ?? 0) > MAX_FILE_MB * MB);
-      if (tooBig) return Alert.alert('File too big', `"${tooBig.name}" is over ${MAX_FILE_MB}MB. Try a smaller file.`);
+      if (tooBig) return setProblem(`"${tooBig.name}" is over ${MAX_FILE_MB}MB. Try a smaller file.`);
       for (const asset of result.assets) {
         void upload(asset.name, async () => {
           const form = new FormData();
           if (useRange && from) form.append('startPage', from);
           if (useRange && to) form.append('endPage', to);
-          attach(form, { uri: asset.uri, name: asset.name, type: asset.mimeType || 'application/octet-stream' });
+          attach(form, { uri: asset.uri, name: asset.name, type: asset.mimeType || 'application/octet-stream', file: asset.file });
           return form;
         });
       }
     } catch {
-      Alert.alert('Your files did not open', 'Try again, or take a photo instead.');
+      setProblem('Your files did not open. Try again, or take a photo instead.');
     }
   };
 
-  const confirmDelete = (source: StudySource) =>
-    Alert.alert('Delete these notes?', 'Courses and quizzes you made from them will stay.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => onRemove(source._id) },
-    ]);
+  const remove = async (source: StudySource) => {
+    if (await ask({ title: `Delete ${source.title}?`, body: 'Courses and quizzes you made from these notes will stay.', yes: 'Delete notes', danger: true })) onRemove(source._id);
+  };
 
   return (
-    <View style={styles.wrap}>
-      <View>
-        <Text accessibilityRole="header" style={styles.heading}>Your notes</Text>
-        <Text style={styles.hint}>Handwritten, typed or both. {limits}</Text>
+    <View>
+      <Subheading>Your notes</Subheading>
+      <Small style={styles.limits}>Handwritten, typed or both. {limits}</Small>
+
+      <View style={styles.ways}>
+        <Way label="Camera" icon={<IconCamera size={26} color={color.ink900} />} onPress={() => void takePhoto()} />
+        <Way label="Photos" icon={<IconPhoto size={26} color={color.ink900} />} onPress={() => void pickPhotos()} />
+        <Way label="Files" icon={<IconFileUpload size={26} color={color.ink900} />} onPress={() => void pickDocuments()} />
       </View>
 
-      <View style={styles.sources}>
-        <SourceButton label="Camera" icon={<IconCamera size={24} color={AI} />} onPress={takePhoto} />
-        <SourceButton label="Photos" icon={<IconPhoto size={24} color={AI} />} onPress={pickPhotos} />
-        <SourceButton label="Files" icon={<IconFileUpload size={24} color={AI} />} onPress={pickDocuments} />
-      </View>
-
-      {shots.length > 0 && (
-        <View style={[styles.row, styles.shots]}>
-          <Text style={styles.title}>{shots.length} page{shots.length === 1 ? '' : 's'} taken</Text>
-          <View style={styles.shotActions}>
-            <Button size="sm" variant="secondary" style={styles.flex} disabled={shots.length >= MAX_PHOTOS} onPress={takePhoto}>Next page</Button>
-            <Button
-              size="sm"
-              variant="ai"
-              style={styles.flex}
-              onPress={() => {
-                sendPhotos(shots);
-                setShots([]);
-              }}
-            >
-              Use these
-            </Button>
-            <RoundButton label="Discard these photos" icon={<IconX size={18} color={MUTED} />} onPress={() => setShots([])} />
-          </View>
+      <Problem style={styles.problem}>{problem}</Problem>
+      {cameraOff ? (
+        <View style={styles.problem}>
+          <Problem>The camera is off for SabiLearn. Turn it on in your phone settings to take photos of your notes.</Problem>
+          {Platform.OS !== 'web' ? (
+            <TextLink onPress={() => void Linking.openSettings()} style={styles.link}>
+              Open settings
+            </TextLink>
+          ) : null}
         </View>
-      )}
+      ) : null}
 
-      <View style={styles.rangeRow}>
-        <Text style={styles.rangeLabel}>Read only some pages of a file</Text>
-        <Switch accessibilityLabel="Read only some pages of a file" value={useRange} onValueChange={setUseRange} trackColor={{ true: AI }} />
-      </View>
-      {useRange && (
-        <View style={styles.rangeInputs}>
-          <TextInput accessibilityLabel="First page" value={from} onChangeText={setFrom} keyboardType="number-pad" placeholder="From" placeholderTextColor={FAINT} style={styles.pageInput} />
-          <TextInput accessibilityLabel="Last page" value={to} onChangeText={setTo} keyboardType="number-pad" placeholder="To" placeholderTextColor={FAINT} style={styles.pageInput} />
-          <Text style={[styles.hint, styles.flex]}>Set these, then choose your file.</Text>
+      {shots.length > 0 ? (
+        <View accessibilityLiveRegion="polite" style={styles.shots}>
+          <Strong>{pagesText(shots.length)} taken</Strong>
+          <Button
+            kind="ink"
+            onPress={() => {
+              sendPhotos(shots);
+              setShots([]);
+            }}
+          >
+            {shots.length === 1 ? 'Use this page' : `Use these ${shots.length} pages`}
+          </Button>
+          <Button kind="outline" disabled={shots.length >= MAX_PHOTOS} onPress={() => void takePhoto()}>
+            Take the next page
+          </Button>
+          <TextLink accessibilityRole="button" onPress={() => setShots([])} style={styles.link}>
+            {shots.length === 1 ? 'Discard this photo' : 'Discard these photos'}
+          </TextLink>
         </View>
-      )}
+      ) : null}
 
       {pending.map((item) => (
-        <Row
+        <Note
           key={item.id}
           title={item.name}
-          detail={item.error ?? (item.progress >= 1 ? 'Checking the file…' : `Sending ${Math.round(item.progress * 100)}%`)}
+          detail={item.error ?? (item.progress >= 1 ? 'Checking the file' : `Sending ${Math.round(item.progress * 100)}%`)}
           state={item.error ? 'failed' : 'busy'}
           progress={item.error ? undefined : item.progress}
         >
-          {item.error ? <RoundButton label="Dismiss" icon={<IconX size={18} color={MUTED} />} onPress={() => onDismissPending(item.id)} /> : null}
-        </Row>
+          {item.error ? (
+            <IconButton label={`Dismiss ${item.name}`} onPress={() => onDismissPending(item.id)}>
+              <IconX size={22} color={color.ink700} />
+            </IconButton>
+          ) : null}
+        </Note>
       ))}
+
       {chosen.map((source) => (
-        <Row
+        <Note
           key={source._id}
           title={source.title}
           detail={readingText(source)}
           state={source.status === 'reading' ? 'busy' : source.status}
           progress={source.status === 'reading' && source.pageCount ? source.pagesDone / source.pageCount : undefined}
+          onReview={source.status === 'ready' ? () => onReview(source) : undefined}
         >
-          {source.status === 'ready' && (
-            <Pressable accessibilityRole="button" onPress={() => onReview(source)} style={styles.textButton}>
-              <Text style={styles.link}>Check text</Text>
-            </Pressable>
-          )}
-          <RoundButton
-            label={source.status === 'ready' ? `Do not use ${source.title}` : `Delete ${source.title}`}
-            icon={<IconX size={18} color={MUTED} />}
-            onPress={() => (source.status === 'ready' ? onToggle(source._id) : onRemove(source._id))}
-          />
-        </Row>
+          <IconButton label={source.status === 'ready' ? `Do not use ${source.title}` : `Delete ${source.title}`} onPress={() => (source.status === 'ready' ? onToggle(source._id) : onRemove(source._id))}>
+            <IconX size={22} color={color.ink700} />
+          </IconButton>
+        </Note>
       ))}
 
-      {earlier.length > 0 && (
-        <View style={styles.row}>
+      <SwitchRow title="Read only some pages of a file" value={useRange} onChange={setUseRange} />
+      {useRange ? (
+        <View style={styles.range}>
+          <View style={styles.pages}>
+            <View style={styles.fill}>
+              <Field label="First page" value={from} onChangeText={setFrom} keyboardType="number-pad" />
+            </View>
+            <View style={styles.fill}>
+              <Field label="Last page" value={to} onChangeText={setTo} keyboardType="number-pad" />
+            </View>
+          </View>
+          <Small>Set these first, then choose your file.</Small>
+        </View>
+      ) : null}
+
+      {earlier.length > 0 ? (
+        <View>
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: showEarlier }}
+            aria-expanded={showEarlier}
             onPress={() => {
               haptics.light();
-              setShowEarlier((v) => !v);
+              setShowEarlier(!showEarlier);
             }}
-            style={styles.earlierHead}
+            style={styles.earlier}
           >
-            <Text style={[styles.title, styles.flex]}>Notes you added before ({earlier.length})</Text>
-            <View style={showEarlier && styles.flipped}><IconChevronDown size={20} color={MUTED} /></View>
+            <Strong style={styles.fill}>Notes you added before ({earlier.length})</Strong>
+            <View style={showEarlier && styles.flipped}>
+              <IconChevronDown size={22} color={color.ink900} />
+            </View>
           </Pressable>
-          {showEarlier &&
-            earlier.map((source) => (
-              <View key={source._id} style={styles.earlierItem}>
-                <View style={styles.flex}>
-                  <Text style={styles.title} numberOfLines={1}>{source.title}</Text>
-                  <Text style={styles.hint}>{source.pageCount} page{source.pageCount === 1 ? '' : 's'}</Text>
+          {showEarlier
+            ? earlier.map((source) => (
+                <View key={source._id} style={[styles.note, styles.line]}>
+                  <View style={styles.words}>
+                    <Strong numberOfLines={2}>{source.title}</Strong>
+                    <Small>{`${pagesText(source.pageCount)}, ${formatDate(source.createdAt)}`}</Small>
+                  </View>
+                  <IconButton label={`Delete ${source.title}`} onPress={() => void remove(source)}>
+                    <IconTrash size={22} color={color.ink700} />
+                  </IconButton>
+                  <IconButton label={`Use ${source.title}`} onPress={() => onToggle(source._id)}>
+                    <IconPlus size={24} color={color.ink900} />
+                  </IconButton>
                 </View>
-                <RoundButton label={`Delete ${source.title}`} icon={<IconTrash size={18} color={MUTED} />} onPress={() => confirmDelete(source)} />
-                <RoundButton label={`Use ${source.title}`} icon={<IconPlus size={20} color={AI} />} onPress={() => onToggle(source._id)} />
-              </View>
-            ))}
+              ))
+            : null}
         </View>
-      )}
+      ) : null}
+      {dialog}
     </View>
   );
 }
 
-function SourceButton({ label, icon, onPress }: { label: string; icon: React.ReactNode; onPress: () => void }) {
+function Way({ label, icon, onPress }: { label: string; icon: React.ReactNode; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -266,81 +299,62 @@ function SourceButton({ label, icon, onPress }: { label: string; icon: React.Rea
         haptics.light();
         onPress();
       }}
-      style={({ pressed }) => [styles.source, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.way, pressed && styles.pressed]}
     >
       {icon}
-      <Text style={styles.title}>{label}</Text>
+      <Strong>{label}</Strong>
     </Pressable>
   );
 }
 
-function RoundButton({ label, icon, onPress }: { label: string; icon: React.ReactNode; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
-      {icon}
-    </Pressable>
-  );
-}
-
-function Row({ title, detail, state, progress, children }: {
+interface NoteProps {
   title: string;
   detail: string;
   state: 'busy' | 'ready' | 'failed';
   progress?: number;
+  onReview?: () => void;
   children?: React.ReactNode;
-}) {
+}
+
+function Note({ title, detail, state, progress, onReview, children }: NoteProps) {
   return (
-    <View style={[styles.row, state === 'failed' && styles.rowFailed]}>
-      <View style={styles.rowInner}>
-        {state === 'busy' ? <ActivityIndicator color={AI} /> : state === 'ready' ? <IconCircleCheck size={22} color="#10B981" /> : <IconAlertCircle size={22} color="#C93A3F" />}
-        <View style={styles.flex}>
-          <Text style={styles.title} numberOfLines={1}>{title}</Text>
-          <Text style={[styles.hint, state === 'failed' && styles.failedText]}>{detail}</Text>
+    <View style={styles.line}>
+      <View style={styles.note}>
+        {state === 'ready' ? <IconCheck size={24} strokeWidth={3} color={color.success} /> : state === 'failed' ? <IconAlertCircle size={24} color={color.danger} /> : null}
+        <View style={styles.words}>
+          <Strong numberOfLines={2}>{title}</Strong>
+          <Small accessibilityLiveRegion="polite" tone={state === 'failed' ? 'danger' : undefined}>
+            {detail}
+          </Small>
         </View>
         {children}
       </View>
-      {progress !== undefined && (
-        <View style={styles.track}><View style={[styles.bar, { width: `${Math.max(3, progress * 100)}%` }]} /></View>
-      )}
+      {onReview ? (
+        <TextLink accessibilityRole="button" accessibilityLabel={`Check the text of ${title}`} onPress={onReview} style={styles.check}>
+          Check the text
+        </TextLink>
+      ) : null}
+      {progress !== undefined ? <Progress value={Math.max(3, progress * 100)} label={`${title}: ${detail}`} style={styles.progress} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: spacing.md },
-  flex: { flex: 1 },
-  pressed: { opacity: 0.7 },
-  heading: { fontSize: fontSizes.md, fontFamily: fontFamilies.sansBold, color: INK },
-  hint: { fontSize: fontSizes.sm, lineHeight: 20, fontFamily: fontFamilies.sans, color: MUTED },
-  title: { fontSize: fontSizes.sm, fontFamily: fontFamilies.sansSemiBold, color: INK },
-  link: { fontSize: fontSizes.sm, fontFamily: fontFamilies.sansSemiBold, color: AI },
-  sources: { flexDirection: 'row', gap: spacing.sm },
-  source: {
-    flex: 1,
-    minHeight: 88,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: BORDER,
-    backgroundColor: '#FFFFFF',
-  },
-  row: { borderRadius: 16, borderWidth: 1.5, borderColor: BORDER, backgroundColor: '#FFFFFF', overflow: 'hidden' },
-  rowFailed: { borderColor: '#F3B9BB' },
-  failedText: { color: '#C93A3F' },
-  rowInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, paddingLeft: spacing.base, paddingRight: spacing.xs, minHeight: 64 },
-  shots: { padding: spacing.base, gap: spacing.md },
-  shotActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  round: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  textButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xs },
-  track: { height: 4, backgroundColor: '#F0F0F5' },
-  bar: { height: 4, backgroundColor: AI },
-  rangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
-  rangeLabel: { flex: 1, fontSize: fontSizes.sm, fontFamily: fontFamilies.sansMedium, color: INK },
-  rangeInputs: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  pageInput: { width: 76, height: 48, borderRadius: 12, borderWidth: 1.5, borderColor: BORDER, paddingHorizontal: spacing.md, fontSize: fontSizes.base, fontFamily: fontFamilies.sans, color: INK, backgroundColor: '#FFFFFF' },
-  earlierHead: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: spacing.base },
+  fill: { flex: 1 },
+  limits: { marginTop: 2 },
+  ways: { flexDirection: 'row', gap: 10, marginTop: 14, marginBottom: 10 },
+  way: { flex: 1, minHeight: 78, alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1.5, borderColor: color.ink900, borderRadius: 4, backgroundColor: color.card },
+  pressed: { backgroundColor: color.sunken },
+  problem: { marginVertical: 8 },
+  link: { minHeight: TOUCH, paddingTop: 12 },
+  shots: { gap: 10, marginVertical: 8, padding: 16, borderRadius: 12, backgroundColor: color.violetSoft },
+  line: { borderBottomWidth: 1, borderBottomColor: color.line },
+  note: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  words: { flex: 1, minWidth: 0, paddingVertical: 10 },
+  check: { minHeight: TOUCH, paddingTop: 4, paddingLeft: 34 },
+  progress: { marginBottom: 14 },
+  range: { gap: 8, paddingVertical: 14 },
+  pages: { flexDirection: 'row', gap: 12 },
+  earlier: { minHeight: 60, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: color.line },
   flipped: { transform: [{ rotate: '180deg' }] },
-  earlierItem: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.base, paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: BORDER },
 });

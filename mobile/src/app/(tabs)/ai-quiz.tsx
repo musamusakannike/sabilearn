@@ -1,182 +1,97 @@
-import { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, RefreshControl, Alert, KeyboardAvoidingView, Platform } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, useFocusEffect } from 'expo-router';
-import { IconBrain, IconPlayerPlay, IconTrash, IconHelpCircle, IconCalendar } from '@tabler/icons-react-native';
+import React, { useCallback, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { IconTrash } from '@tabler/icons-react-native';
+import { color } from '@/theme';
 import { aiApi } from '@/lib/api';
-import { AiHistoryItem } from '@/lib/types';
-import Card from '@/components/ui/Card';
-import Badge from '@/components/ui/Badge';
-import EmptyState from '@/components/ui/EmptyState';
-import LoadingSpinner from '@/components/ui/LoadingSpinner';
-import OfflineBanner from '@/components/common/OfflineBanner';
-import ScreenBackdrop from '@/components/common/ScreenBackdrop';
-import ScreenHeader from '@/components/common/ScreenHeader';
+import { errorMessage } from '@/lib/person';
+import { formatDate } from '@/lib/time';
+import type { AiHistoryItem } from '@/lib/types';
+import { useLoad } from '@/lib/useLoad';
+import Button from '@/components/app/Button';
+import IconButton from '@/components/app/IconButton';
+import Row, { List } from '@/components/app/Row';
+import Screen from '@/components/app/Screen';
+import { useConfirm } from '@/components/app/Sheet';
+import { EmptyState, ErrorState, LoadingRows, Problem } from '@/components/app/States';
+import Tabs from '@/components/app/Tabs';
 import StudyStudio from '@/components/study/StudyStudio';
-import { ResponsiveContainer } from '@/components/ResponsiveContainer';
-import { useTheme, fontFamilies, fontSizes, spacing } from '@/theme';
-import * as haptics from '@/lib/haptics';
 
-export default function MobileAIQuizHubScreen() {
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  const [historyItems, setHistoryItems] = useState<AiHistoryItem[]>([]);
-  const [loadingHistory, setLoadingHistory] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+const questionCount = (item: AiHistoryItem) => (Array.isArray(item.result) ? item.result.length : Number(item.metadata?.count) || 0);
 
-  const s = makeStyles(colors);
-
-  const fetchHistory = useCallback(async () => {
-    try {
-      const res = await aiApi.history({ type: 'quiz', limit: 20 });
-      if (res.data?.success) {
-        setHistoryItems(res.data.data || []);
-      }
-    } catch {
-      // network
-    } finally {
-      setLoadingHistory(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  // Refreshes on return, so a quiz just made is in the list.
-  useFocusEffect(
-    useCallback(() => {
-      void fetchHistory();
-    }, [fetchHistory])
+export default function QuizzesScreen() {
+  const { show } = useLocalSearchParams<{ show?: string }>();
+  const [tab, setTab] = useState<'make' | 'yours'>(show === 'yours' ? 'yours' : 'make');
+  const { data: quizzes, failure, reload, refresh, refreshing, setData } = useLoad(
+    useCallback(async () => (await aiApi.history({ type: 'quiz', limit: 20 })).data.data as AiHistoryItem[], [])
   );
+  const [problem, setProblem] = useState('');
+  const [ask, dialog] = useConfirm();
 
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    haptics.light();
-    void fetchHistory();
-  }, [fetchHistory]);
-
-  const handleDeleteHistory = (id: string) => {
-    haptics.medium();
-    Alert.alert('Delete quiz', 'Are you sure you want to delete this quiz?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await aiApi.deleteHistory(id);
-            setHistoryItems((prev) => prev.filter((item) => item._id !== id));
-            haptics.success();
-          } catch {
-            Alert.alert('Error', 'Failed to delete quiz.');
-          }
-        },
-      },
-    ]);
+  const remove = async (quiz: AiHistoryItem) => {
+    if (!(await ask({ title: 'Delete this quiz?', body: quiz.title || quiz.prompt, yes: 'Delete quiz', danger: true }))) return;
+    setProblem('');
+    try {
+      await aiApi.deleteHistory(quiz._id);
+      setData((list) => list?.filter((item) => item._id !== quiz._id) ?? null);
+    } catch (reason) {
+      setProblem(errorMessage(reason, 'The quiz was not deleted. Please try again.'));
+    }
   };
 
   return (
-    <View collapsable={false} style={s.container}>
-      <ScreenBackdrop />
-      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ResponsiveContainer maxWidth={680} style={s.flex}>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: spacing.xl, paddingTop: insets.top + 8, paddingBottom: insets.bottom + spacing['4xl'] }}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5B4FE8" />}
-          >
-            <OfflineBanner />
-            <ScreenHeader showBack title="Make a quiz" subtitle="Practise with questions from your own notes." />
-            <StudyStudio kind="quiz" />
-
-        <View style={s.historySection}>
-          <View style={s.historyHeaderRow}>
-            <Text style={s.historySectionTitle}>Your quizzes</Text>
-            <Badge>{historyItems.length}</Badge>
-          </View>
-
-          {loadingHistory && !refreshing ? (
-            <LoadingSpinner />
-          ) : historyItems.length === 0 ? (
-            <EmptyState
-              icon={<IconBrain size={40} color={colors.textTertiary} />}
-              title="No quizzes yet"
-              description="Quizzes you make are kept here to retake any time."
-            />
+    <Screen inTabs title="Quizzes" lede="Practise with questions on exactly what you are studying." onRefresh={refresh} refreshing={refreshing}>
+      <Tabs
+        label="Quizzes"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: 'make', label: 'Make a quiz' },
+          { value: 'yours', label: 'Your quizzes', count: quizzes?.length || undefined },
+        ]}
+      />
+      {/* Stays mounted, so notes that are uploading and choices already made survive a look at the other tab. */}
+      <View style={[styles.part, tab !== 'make' && styles.hidden]}>
+        <StudyStudio kind="quiz" />
+      </View>
+      {tab === 'yours' ? (
+        <View style={styles.yours}>
+          <Problem>{problem}</Problem>
+          {quizzes?.length ? (
+            <List>
+              {quizzes.map((quiz) => (
+                <Row
+                  key={quiz._id}
+                  title={quiz.title || quiz.prompt}
+                  detail={`${questionCount(quiz)} questions, ${formatDate(quiz.createdAt)}`}
+                  opens={false}
+                  onPress={() => router.push({ pathname: '/ai-quiz/[id]', params: { id: quiz._id } })}
+                  action={
+                    <IconButton label={`Delete ${quiz.title || quiz.prompt}`} onPress={() => void remove(quiz)}>
+                      <IconTrash size={22} color={color.ink700} />
+                    </IconButton>
+                  }
+                />
+              ))}
+            </List>
+          ) : failure !== null ? (
+            <ErrorState title="Your quizzes did not load" onRetry={reload} />
+          ) : quizzes ? (
+            <EmptyState title="No quizzes yet" action={<Button onPress={() => setTab('make')}>Make a quiz</Button>}>
+              Quizzes you make are kept here, so you can take them again.
+            </EmptyState>
           ) : (
-            <View style={s.historyList}>
-              {historyItems.map((item) => {
-                const questionCount = Array.isArray(item.result) ? item.result.length : item.metadata?.count || 0;
-                const formattedDate = new Date(item.createdAt).toLocaleDateString(undefined, {
-                  month: 'short',
-                  day: 'numeric',
-                });
-
-                return (
-                  <Card
-                    key={item._id}
-                    onPress={() => {
-                      haptics.light();
-                      router.push(`/ai-quiz/${item._id}` as any);
-                    }}
-                  >
-                    <View style={s.cardTopRow}>
-                      <Text style={s.quizTitle} numberOfLines={2}>
-                        {item.title || `Quiz: ${item.prompt}`}
-                      </Text>
-                      <Pressable onPress={() => handleDeleteHistory(item._id)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Delete quiz" style={s.trashBtn}>
-                        <IconTrash size={16} color={colors.danger} />
-                      </Pressable>
-                    </View>
-                    <View style={s.metaRow}>
-                      <View style={s.metaItem}>
-                        <IconHelpCircle size={14} color={colors.textTertiary} />
-                        <Text style={s.metaText}>{questionCount} questions</Text>
-                      </View>
-                      <View style={s.metaItem}>
-                        <IconCalendar size={14} color={colors.textTertiary} />
-                        <Text style={s.metaText}>{formattedDate}</Text>
-                      </View>
-                    </View>
-                    <View style={s.cardBottom}>
-                      <Text style={s.takeQuizLabel}>Take quiz</Text>
-                      <IconPlayerPlay size={14} color={colors.brandPrimaryHover} />
-                    </View>
-                  </Card>
-                );
-              })}
-            </View>
+            <LoadingRows label="Loading your quizzes" />
           )}
         </View>
-          </ScrollView>
-        </ResponsiveContainer>
-      </KeyboardAvoidingView>
-    </View>
+      ) : null}
+      {dialog}
+    </Screen>
   );
 }
 
-function makeStyles(c: any) {
-  return StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#FFFFFF' },
-    flex: { flex: 1 },
-    historySection: { gap: spacing.md, marginTop: spacing['2xl'] },
-    historyHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    historySectionTitle: { fontSize: fontSizes.lg, fontFamily: fontFamilies.sansSemiBold, color: c.textPrimary },
-    historyList: { gap: spacing.md },
-    cardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.xs },
-    trashBtn: { padding: spacing.xs },
-    quizTitle: { flex: 1, fontSize: fontSizes.base, fontFamily: fontFamilies.sansSemiBold, color: c.textPrimary, marginBottom: spacing.sm },
-    metaRow: { flexDirection: 'row', gap: spacing.lg, marginBottom: spacing.md },
-    metaItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-    metaText: { fontSize: fontSizes.xs, fontFamily: fontFamilies.sans, color: c.textSecondary },
-    cardBottom: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'flex-end',
-      gap: spacing.xs,
-      borderTopWidth: 1,
-      borderTopColor: c.borderSubtle,
-      paddingTop: spacing.sm,
-    },
-    takeQuizLabel: { fontSize: fontSizes.xs, fontFamily: fontFamilies.sansSemiBold, color: c.brandPrimaryHover },
-  });
-}
+const styles = StyleSheet.create({
+  part: { marginTop: 22 },
+  hidden: { display: 'none' },
+  yours: { marginTop: 16, gap: 14 },
+});
