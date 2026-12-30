@@ -101,7 +101,8 @@ export function useConfirm(): [(question: Question) => Promise<boolean>, React.R
 
 const styles = StyleSheet.create({
   fill: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { backgroundColor: color.scrim },
+  // Browsers focus this when the sheet opens, and would draw a ring around the whole screen.
+  scrim: { backgroundColor: color.scrim, ...({ outlineStyle: 'none' } as object) },
   panel: {
     width: '100%',
     maxWidth: 640,

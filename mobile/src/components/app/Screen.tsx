@@ -53,7 +53,7 @@ export default function Screen({ title, lede, back, actions, children, footer, o
           <View style={styles.actions}>{actions}</View>
         </View>
       ) : null}
-      <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === 'ios'} style={styles.fill}>
+      <KeyboardAvoidingView behavior="padding" enabled={Platform.OS !== 'web'} style={styles.fill}>
         <ScrollView
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"

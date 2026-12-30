@@ -1,107 +1,83 @@
-import { useEffect, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { useLocalSearchParams, router } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { IconCircleCheck, IconCircleX, IconClock } from '@tabler/icons-react-native';
+import React, { useCallback, useEffect } from 'react';
+import { Linking, StyleSheet, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import { paymentApi } from '@/lib/api';
-import { VerifyResponse } from '@/lib/types';
-import ScreenBackdrop from '@/components/common/ScreenBackdrop';
-import ScreenHeader from '@/components/common/ScreenHeader';
-import GlassSurface from '@/components/ui/GlassSurface';
-import Button from '@/components/ui/Button';
-import LoadingSpinner from '@/components/ui/LoadingSpinner';
-import { ResponsiveContainer } from '@/components/ResponsiveContainer';
-import { fontFamilies, spacing } from '@/theme';
-import { INK, MUTED, TINT_GLASS } from '@/theme/brand';
+import type { VerifyResponse } from '@/lib/types';
+import { useLoad } from '@/lib/useLoad';
+import Button from '@/components/app/Button';
+import Screen from '@/components/app/Screen';
+import { ErrorState, LoadingRows } from '@/components/app/States';
+import { Body, Strong, TextLink } from '@/components/app/Text';
+
+const CHECK_AGAIN_MS = 5000;
+const toCourses = () => router.replace('/(tabs)/courses');
 
 export default function PaymentCallbackScreen() {
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ reference?: string; trxref?: string }>();
   const reference = params.reference || params.trxref;
-  const [result, setResult] = useState<VerifyResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    if (!reference) {
-      setIsLoading(false);
-      setError('Missing payment reference.');
-      return;
-    }
-    (async () => {
-      try {
-        const res = await paymentApi.verify(reference);
-        setResult(res.data?.data ?? null);
-      } catch (e) {
-        const message = (e as { response?: { data?: { message?: string } } }).response?.data?.message;
-        setError(message || 'Could not confirm payment status.');
-      } finally {
-        setIsLoading(false);
-      }
-    })();
-  }, [reference]);
-
+  if (reference) return <Payment reference={reference} />;
   return (
-    <View style={styles.container}>
-      <ScreenBackdrop />
-      <ResponsiveContainer maxWidth={540} style={{ flex: 1 }}>
-        <View style={[styles.inner, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + spacing.lg }]}>
-        <ScreenHeader title="Checkout" subtitle="Payment confirmation." showBack onBack={() => router.replace('/(tabs)/courses')} />
-        <GlassSurface style={styles.card} tintColor={TINT_GLASS}>
-          {isLoading ? (
-            <>
-              <LoadingSpinner fill={false} />
-              <Text style={styles.body}>Confirming your payment…</Text>
-            </>
-          ) : error || !result ? (
-            <>
-              <IconCircleX size={40} color="#E5484D" />
-              <Text style={styles.title}>Something went wrong</Text>
-              <Text style={styles.body}>{error}</Text>
-            </>
-          ) : result.status === 'success' ? (
-            <>
-              <IconCircleCheck size={40} color="#1F9D55" />
-              <Text style={styles.title}>Payment successful</Text>
-              <Text style={styles.body}>
-                {result.type === 'subscription'
-                  ? 'You now have all-access. It may take a few seconds to reflect everywhere.'
-                  : 'This course is now unlocked.'}
-              </Text>
-            </>
-          ) : result.status === 'pending' ? (
-            <>
-              <IconClock size={40} color="#D97706" />
-              <Text style={styles.title}>Payment pending</Text>
-              <Text style={styles.body}>We're still waiting for confirmation. Check back in a moment.</Text>
-            </>
-          ) : (
-            <>
-              <IconCircleX size={40} color="#E5484D" />
-              <Text style={styles.title}>Payment failed</Text>
-              <Text style={styles.body}>Your payment wasn't completed. No charge should have been made.</Text>
-            </>
-          )}
-          <Button fullWidth variant={result?.status === 'success' ? 'primary' : 'secondary'} onPress={() => router.replace('/(tabs)/courses')}>
-            Back to courses
-          </Button>
-        </GlassSurface>
-      </View>
-      </ResponsiveContainer>
-    </View>
+    <Screen back="/courses" title="There is no payment to check" lede="This page opens after you pay.">
+      <Button onPress={toCourses}>Go to courses</Button>
+    </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
-  inner: { flex: 1, paddingHorizontal: spacing.lg },
-  card: {
-    borderRadius: 20,
-    padding: spacing.xl,
-    alignItems: 'center',
-    gap: spacing.sm,
-    overflow: 'hidden',
-  },
-  title: { fontSize: 18, fontFamily: fontFamilies.sansBold, color: INK, textAlign: 'center' },
-  body: { fontSize: 14, fontFamily: fontFamilies.sans, color: MUTED, textAlign: 'center', lineHeight: 20, marginBottom: spacing.sm },
-});
+function Payment({ reference }: { reference: string }) {
+  const { data, failure, reload } = useLoad(useCallback(async () => (await paymentApi.verify(reference)).data.data as VerifyResponse, [reference]));
+  const pending = data !== null && data.status !== 'success' && data.status !== 'failed';
+
+  // Transfers can take a minute to arrive, so keep asking while this page is open.
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setInterval(reload, CHECK_AGAIN_MS);
+    return () => clearInterval(timer);
+  }, [pending, reload]);
+
+  if (!data) {
+    return failure !== null ? (
+      <Screen back="/courses" title="We could not check your payment">
+        <View style={styles.page}>
+          <ErrorState title="No answer from the server" onRetry={reload}>
+            If money left your account, do not pay again. Check here first, or email us.
+          </ErrorState>
+          <Support reference={reference} />
+        </View>
+      </Screen>
+    ) : (
+      <Screen back="/courses" title="Checking your payment">
+        <LoadingRows rows={1} label="Checking" />
+      </Screen>
+    );
+  }
+  if (data.status === 'success') {
+    return (
+      <Screen back="/courses" title="Payment received" lede={data.type === 'subscription' ? 'You now have all-access. Every paid course is open.' : 'The course is yours. It is open now.'}>
+        <Button onPress={toCourses}>Go to courses</Button>
+      </Screen>
+    );
+  }
+  return (
+    <Screen
+      back="/courses"
+      title={pending ? 'Waiting for your payment' : 'The payment did not go through'}
+      lede={pending ? 'Your bank has not confirmed it yet. We check every few seconds, and you can also leave this page and come back.' : 'Nothing was unlocked. If money left your account, email us before paying again.'}
+    >
+      <View style={styles.page}>
+        <Support reference={reference} />
+        <Button kind="outline" onPress={toCourses}>
+          {pending ? 'Go to courses' : 'Back to courses'}
+        </Button>
+      </View>
+    </Screen>
+  );
+}
+
+const Support = ({ reference }: { reference: string }) => (
+  <Body>
+    Email <TextLink onPress={() => void Linking.openURL(`mailto:info@sabilearn.online?subject=${encodeURIComponent(`Payment ${reference}`)}`)}>info@sabilearn.online</TextLink> with this reference:{' '}
+    <Strong selectable>{reference}</Strong>
+  </Body>
+);
+
+const styles = StyleSheet.create({ page: { gap: 22 } });

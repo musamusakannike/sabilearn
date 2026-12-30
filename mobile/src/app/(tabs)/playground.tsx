@@ -1,256 +1,127 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  TextInput,
-  RefreshControl,
-  Alert,
-  Modal,
-  Pressable,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import React, { useEffect, useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { IconPlus, IconSearch, IconCode } from '@tabler/icons-react-native';
-import { fontFamilies, fontSizes, radii, spacing } from '@/theme';
-import { INK, MUTED } from '@/theme/brand';
-import ScreenBackdrop from '@/components/common/ScreenBackdrop';
-import ScreenHeader from '@/components/common/ScreenHeader';
-import GlassIconButton from '@/components/common/GlassIconButton';
-import EmptyState from '@/components/ui/EmptyState';
-import Button from '@/components/ui/Button';
-import ProjectCard from '@/components/playground/ProjectCard';
-import CreateProjectSheet from '@/components/playground/CreateProjectSheet';
-import { ResponsiveContainer } from '@/components/ResponsiveContainer';
-import { useResponsive } from '@/hooks/useResponsive';
+import { IconDots } from '@tabler/icons-react-native';
+import { color } from '@/theme';
+import { timeAgo } from '@/lib/time';
+import type { PlaygroundKind, PlaygroundProject } from '@/lib/types';
 import { usePlaygroundStore } from '@/store/playground.store';
-import { PlaygroundKind, PlaygroundProject } from '@/lib/types';
-import * as haptics from '@/lib/haptics';
+import Button from '@/components/app/Button';
+import Field from '@/components/app/Field';
+import IconButton from '@/components/app/IconButton';
+import Row from '@/components/app/Row';
+import Screen from '@/components/app/Screen';
+import { EmptyState, LoadingRows } from '@/components/app/States';
+import Tabs from '@/components/app/Tabs';
+import { Body, Small } from '@/components/app/Text';
+import { NewProjectSheet, ProjectMenu } from '@/components/playground/ProjectSheets';
 
-export default function PlaygroundLibraryScreen() {
-  const insets = useSafeAreaInsets();
-  const { projects, hydrate, syncNow, syncing, createProject, duplicateProject, deleteProject, updateProject, lastConflict } =
-    usePlaygroundStore();
-  console.log("PROJECTS: ", JSON.stringify(projects, null, 2))
+/** Searching through a handful of projects is slower than reading them. */
+const SEARCH_FROM = 8;
+
+export default function CodeScreen() {
+  const { projects, hydrated, syncing, lastConflict, hydrate, syncNow, createProject } = usePlaygroundStore();
   const [query, setQuery] = useState('');
-  const [createOpen, setCreateOpen] = useState(false);
-  const [renameTarget, setRenameTarget] = useState<PlaygroundProject | null>(null);
-  const [renameValue, setRenameValue] = useState('');
+  const [kind, setKind] = useState<'all' | PlaygroundKind>('all');
+  const [creating, setCreating] = useState(false);
+  const [picked, setPicked] = useState<PlaygroundProject | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [pulled, setPulled] = useState(false);
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
 
-  useEffect(() => {
-    if (lastConflict) {
-      Alert.alert('Synced', 'Loaded a newer copy from your account.');
-    }
-  }, [lastConflict]);
+  const shown = useMemo(() => {
+    const words = query.trim().toLowerCase();
+    return projects.filter((project) => (kind === 'all' || project.kind === kind) && project.name.toLowerCase().includes(words));
+  }, [projects, query, kind]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return projects;
-    return projects.filter((p) => {
-      const name = p.name || (p.kind === 'python' ? 'Untitled python' : 'Untitled web');
-      return name.toLowerCase().includes(q) || p.kind.includes(q);
-    });
-  }, [projects, query]);
+  const open = (project: PlaygroundProject) => router.push({ pathname: '/playground/[id]', params: { id: project.localId } });
+  const waiting = projects.some((project) => project.syncState !== 'synced');
 
-  const onCreate = async (kind: PlaygroundKind, name: string) => {
-    setCreateOpen(false);
-    const project = await createProject(kind, name);
-    router.push(`/playground/${project.localId}`);
+  const refresh = async () => {
+    setPulled(true);
+    await syncNow();
+    setPulled(false);
   };
-
-  const openMenu = (project: PlaygroundProject) => {
-    haptics.light();
-    const projName = project.name || (project.kind === 'python' ? 'Untitled python' : 'Untitled web');
-    Alert.alert(projName, undefined, [
-      {
-        text: 'Rename',
-        onPress: () => {
-          setRenameTarget(project);
-          setRenameValue(projName);
-        },
-      },
-      {
-        text: 'Duplicate',
-        onPress: async () => {
-          const copy = await duplicateProject(project.localId);
-          if (copy) router.push(`/playground/${copy.localId}`);
-        },
-      },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          Alert.alert('Delete project', `Delete “${projName}”? This cannot be undone on this device.`, [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Delete',
-              style: 'destructive',
-              onPress: () => {
-                haptics.warning();
-                void deleteProject(project.localId);
-              },
-            },
-          ]);
-        },
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  };
-
-  const onRefresh = useCallback(() => {
-    haptics.light();
-    void syncNow();
-  }, [syncNow]);
-
-  const { isTablet, isDesktop } = useResponsive();
-  const numColumns = isDesktop ? 3 : isTablet ? 2 : 1;
 
   return (
-    <View style={styles.container}>
-      <ScreenBackdrop />
-      <ResponsiveContainer maxWidth={1100} paddingHorizontal={0} style={{ flex: 1, width: '100%' }}>
-        <View style={[styles.headerPad, { paddingTop: insets.top + 8 }]}>
-          <ScreenHeader
-            title="Playground"
-            subtitle="Write and run HTML, CSS, JS and Python."
-            showBack
-            onBack={() => router.back()}
-            right={
-              <GlassIconButton onPress={() => setCreateOpen(true)} accessibilityLabel="New project">
-                <IconPlus size={22} color={INK} />
-              </GlassIconButton>
-            }
+    <Screen inTabs title="Code" lede="Write web pages and Python on your phone." onRefresh={() => void refresh()} refreshing={pulled}>
+      {!hydrated ? (
+        <LoadingRows label="Loading your projects" />
+      ) : !projects.length ? (
+        <EmptyState title="No projects yet" action={<Button onPress={() => setCreating(true)}>New project</Button>}>
+          Try out what a lesson taught you, or start something of your own.
+        </EmptyState>
+      ) : (
+        <View style={styles.page}>
+          <Button onPress={() => setCreating(true)}>New project</Button>
+          {projects.length >= SEARCH_FROM ? <Field label="Search your projects" value={query} onChangeText={setQuery} autoCorrect={false} returnKeyType="search" /> : null}
+          <Tabs
+            label="Kind of project"
+            value={kind}
+            onChange={setKind}
+            items={[
+              { value: 'all', label: 'All' },
+              { value: 'web', label: 'Web pages' },
+              { value: 'python', label: 'Python' },
+            ]}
           />
-          <View style={styles.search}>
-            <IconSearch size={18} color={MUTED} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search projects"
-              placeholderTextColor={MUTED}
-              style={styles.searchInput}
-            />
-          </View>
-        </View>
-
-        <FlatList
-          key={`playground-${numColumns}`}
-          data={filtered}
-          numColumns={numColumns}
-          columnWrapperStyle={numColumns > 1 ? styles.columnWrapper : undefined}
-          keyExtractor={(item) => item.localId}
-          contentContainerStyle={styles.list}
-          refreshControl={<RefreshControl refreshing={syncing} onRefresh={onRefresh} />}
-          ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
-          ListEmptyComponent={
-            <EmptyState
-              icon={<IconCode size={36} color={MUTED} />}
-              title="No projects yet"
-              description="Create a web page or a Python file and it will save on this device and your account."
-              action={
-                <Button onPress={() => setCreateOpen(true)} style={{ marginTop: spacing.md }}>
-                  Create your first project
-                </Button>
-              }
-            />
-          }
-          renderItem={({ item }) => (
-            <View style={[styles.cardItem, numColumns > 1 && styles.cardItemGrid]}>
-              <ProjectCard
-                project={item}
-                onPress={() => router.push(`/playground/${item.localId}`)}
-                onMenu={() => openMenu(item)}
-              />
+          {shown.length ? (
+            <View style={styles.list}>
+              {shown.map((project) => (
+                <Row
+                  key={project.localId}
+                  title={project.name}
+                  detail={`${project.kind === 'python' ? 'Python' : 'Web page'}, edited ${timeAgo(project.updatedAt)}${project.syncState === 'synced' ? '' : '. Not in your account yet'}`}
+                  opens={false}
+                  onPress={() => open(project)}
+                  action={
+                    <IconButton
+                      label={`Options for ${project.name}`}
+                      onPress={() => {
+                        setPicked(project);
+                        setMenuOpen(true);
+                      }}
+                    >
+                      <IconDots size={24} color={color.ink700} />
+                    </IconButton>
+                  }
+                />
+              ))}
             </View>
+          ) : (
+            <Body>No project matches. Try another word or choose All.</Body>
           )}
-        />
-      </ResponsiveContainer>
-
-      <CreateProjectSheet visible={createOpen} onClose={() => setCreateOpen(false)} onCreate={onCreate} />
-
-      <Modal visible={!!renameTarget} transparent animationType="fade" onRequestClose={() => setRenameTarget(null)}>
-        <Pressable style={styles.modalBg} onPress={() => setRenameTarget(null)}>
-          <Pressable style={styles.renameCard} onPress={() => {}}>
-            <Text style={styles.renameTitle}>Rename project</Text>
-            <TextInput
-              value={renameValue}
-              onChangeText={setRenameValue}
-              style={styles.renameInput}
-              autoFocus
-              maxLength={80}
-            />
-            <Button
-              onPress={() => {
-                if (renameTarget && renameValue.trim()) {
-                  void updateProject(renameTarget.localId, { name: renameValue.trim() });
-                  void syncNow();
-                }
-                setRenameTarget(null);
-              }}
-              fullWidth
-            >
-              Save name
-            </Button>
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </View>
+          {lastConflict ? <Small>A newer copy from your account replaced the one on this phone.</Small> : null}
+          {waiting ? (
+            <View style={styles.waiting}>
+              <Small>Some projects are only on this phone.</Small>
+              <Button kind="outline" busy={syncing && 'Saving'} onPress={() => void syncNow()}>
+                Save to my account
+              </Button>
+            </View>
+          ) : (
+            <Small>Your projects are saved in your account.</Small>
+          )}
+        </View>
+      )}
+      <NewProjectSheet
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreate={async (nextKind, name) => {
+          setCreating(false);
+          open(await createProject(nextKind, name));
+        }}
+      />
+      <ProjectMenu project={picked} open={menuOpen} onClose={() => setMenuOpen(false)} onCopied={open} />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
-  headerPad: { paddingHorizontal: spacing.lg },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: '#F5F3EE',
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  searchInput: { flex: 1, fontFamily: fontFamilies.sans, fontSize: fontSizes.base, color: INK, paddingVertical: 6 },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing['3xl'] },
-  columnWrapper: {
-    gap: spacing.md,
-  },
-  cardItem: {
-    width: '100%',
-  },
-  cardItemGrid: {
-    flex: 1,
-  },
-  modalBg: {
-    flex: 1,
-    backgroundColor: 'rgba(14,14,26,0.4)',
-    justifyContent: 'center',
-    padding: spacing.xl,
-  },
-  renameCard: {
-    backgroundColor: '#fff',
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.md,
-    maxWidth: 480,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  renameTitle: { fontFamily: fontFamilies.sansSemiBold, fontSize: fontSizes.lg, color: INK },
-  renameInput: {
-    borderWidth: 1,
-    borderColor: '#E8E8EE',
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.md,
-    fontFamily: fontFamilies.sans,
-    fontSize: fontSizes.base,
-    color: INK,
-  },
+  page: { gap: 18 },
+  list: { marginTop: -18 },
+  waiting: { gap: 10 },
 });
