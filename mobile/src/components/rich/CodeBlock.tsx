@@ -61,7 +61,8 @@ export default function CodeBlock({ code, language }: { code: string; language?:
           PreTag={View}
           CodeTag={View}
           useInlineStyles
-          style={{}}
+          // Without this key the library paints its own white background.
+          style={{ hljs: {} }}
           renderer={({ rows }: { rows: CodeNode[] }) => (
             <Text selectable style={styles.text}>
               {paint(rows)}

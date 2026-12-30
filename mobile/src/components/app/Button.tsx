@@ -15,7 +15,8 @@ const LOOK: Record<ButtonKind, { background: string; pressed: string; text: stri
 };
 
 interface ButtonProps {
-  children: string;
+  /** Left out only for a button that is just an icon; then give it a label. */
+  children?: string;
   onPress: () => void;
   kind?: ButtonKind;
   /** Shown with a spinner in place of the label while the work is going on. */
@@ -49,9 +50,11 @@ export default function Button({ children, onPress, kind = 'gold', busy, disable
       ]}
     >
       {busy ? <ActivityIndicator size="small" color={text} /> : icon ? <View>{icon}</View> : null}
-      <Text maxFontSizeMultiplier={1.6} style={[styles.label, { color: text }]}>
-        {busy || children}
-      </Text>
+      {busy || children ? (
+        <Text maxFontSizeMultiplier={1.6} style={[styles.label, { color: text }]}>
+          {busy || children}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }

@@ -1,160 +1,106 @@
-import { useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { WebView, WebViewMessageEvent } from 'react-native-webview';
-import { IconCircleCheck, IconCircleX, IconEye, IconEyeOff } from '@tabler/icons-react-native';
-import { useTheme, fontFamilies, fontSizes, radii, spacing } from '@/theme';
-import { TopicExercise } from '@/lib/types';
-import CodeRenderer from '@/components/ui/CodeRenderer';
+import React, { useCallback, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { color, radius, TOUCH } from '@/theme';
+import type { TopicExercise } from '@/lib/types';
+import Button from '@/components/app/Button';
+import { Body, Strong, Subheading, TextLink } from '@/components/app/Text';
+import CodeBlock from '@/components/rich/CodeBlock';
+import HtmlFrame, { type HtmlFrameHandle } from '@/components/rich/HtmlFrame';
+import Markdown from '@/components/rich/Markdown';
+import { MONO } from '@/components/rich/RichText';
 
+/** Write and run Python inside a lesson. Other languages can be read but not run here. */
 export default function ExerciseRunner({ exercise }: { exercise: TopicExercise }) {
-  const { colors } = useTheme();
-  const webviewRef = useRef<WebView>(null);
+  const frame = useRef<HtmlFrameHandle>(null);
   const [ready, setReady] = useState(false);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<{ stdout: string; ok: boolean } | null>(null);
-  const [showSolution, setShowSolution] = useState(false);
+  const [solved, setSolved] = useState(false);
 
-  const isPython = (exercise.language || 'python') === 'python';
+  const language = exercise.language || 'python';
+  const expected = (exercise.expectedOutput || '').trim();
+  const solution = (exercise.solution || '').trim();
+  const passed = result && expected ? result.stdout.trim().includes(expected) : null;
+  const starter = exercise.starterCode;
 
-  const onMessage = (event: WebViewMessageEvent) => {
-    try {
-      const data = JSON.parse(event.nativeEvent.data);
-      if (data.type === 'ready') {
+  const onMessage = useCallback(
+    (message: Record<string, unknown>) => {
+      if (message.type === 'ready') {
         setReady(true);
-        webviewRef.current?.postMessage(JSON.stringify({ type: 'init', code: exercise.starterCode }));
-      } else if (data.type === 'result') {
+        frame.current?.send({ type: 'init', code: starter });
+      } else if (message.type === 'result') {
         setRunning(false);
-        setResult({ stdout: data.stdout || '', ok: data.ok });
+        setResult({ stdout: String(message.stdout ?? ''), ok: Boolean(message.ok) });
       }
-    } catch {
-      // ignore malformed messages
-    }
-  };
+    },
+    [starter]
+  );
 
-  const handleRun = () => {
-    if (!ready) return;
+  const run = () => {
     setRunning(true);
     setResult(null);
-    webviewRef.current?.postMessage(JSON.stringify({ type: 'run' }));
+    frame.current?.send({ type: 'run' });
   };
 
-  const expectedOutput = (exercise.expectedOutput || '').trim();
-  const solutionCode = (exercise.solution || '').trim();
-  const passed = result && expectedOutput ? result.stdout.trim().includes(expectedOutput) : null;
-
-  if (!isPython) {
-    return (
-      <View style={{ gap: spacing.base }}>
-        <Text style={[styles.instructions, { color: colors.textSecondary }]}>{exercise.instructions}</Text>
-        <CodeRenderer code={exercise.starterCode} language={exercise.language} />
-        <Text style={[styles.note, { color: colors.textTertiary }]}>Running code in-app is currently only supported for Python.</Text>
-        {(solutionCode || expectedOutput) && (
-          <View style={{ marginTop: spacing.xs }}>
-            <Pressable onPress={() => setShowSolution(!showSolution)} style={styles.toggleRow}>
-              {showSolution ? <IconEyeOff size={16} color={colors.textLink} /> : <IconEye size={16} color={colors.textLink} />}
-              <Text style={[styles.toggleText, { color: colors.textLink }]}>{showSolution ? 'Hide Answer' : 'Show Correct Answer'}</Text>
-            </Pressable>
-            {showSolution && (
-              <View style={[styles.solutionBox, { backgroundColor: colors.surfaceSunken, borderColor: colors.borderSubtle }]}>
-                {!!expectedOutput && (
-                  <View style={{ marginBottom: spacing.xs }}>
-                    <Text style={[styles.boxLabel, { color: colors.textTertiary }]}>EXPECTED OUTPUT</Text>
-                    <Text style={[styles.boxText, { color: colors.textPrimary }]}>{expectedOutput}</Text>
-                  </View>
-                )}
-                {!!solutionCode && (
-                  <View>
-                    <Text style={[styles.boxLabel, { color: colors.textTertiary, marginBottom: spacing.xs }]}>REFERENCE SOLUTION</Text>
-                    <CodeRenderer code={solutionCode} language={exercise.language} />
-                  </View>
-                )}
-              </View>
-            )}
-          </View>
-        )}
-      </View>
-    );
-  }
-
   return (
-    <View style={{ gap: spacing.base }}>
-      <Text style={[styles.instructions, { color: colors.textSecondary }]}>{exercise.instructions}</Text>
-      {!!expectedOutput && (
-        <View style={[styles.targetBox, { backgroundColor: colors.surfaceSunken, borderColor: colors.borderSubtle }]}>
-          <Text style={[styles.boxLabel, { color: colors.textTertiary }]}>TARGET OUTPUT:</Text>
-          <Text style={[styles.boxText, { color: colors.textPrimary }]}>{expectedOutput}</Text>
+    <View style={styles.exercise}>
+      {exercise.instructions ? <Markdown>{exercise.instructions}</Markdown> : null}
+
+      {expected ? (
+        <View>
+          <Subheading>Your code should print</Subheading>
+          <ScrollView horizontal style={styles.expected} contentContainerStyle={styles.expectedInside}>
+            <Body tone="strong" style={styles.mono}>
+              {expected}
+            </Body>
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {language === 'python' ? (
+        <View style={styles.editorPart}>
+          <View style={styles.editor}>
+            <HtmlFrame ref={frame} title="Python editor and output" page={require('../../../assets/playground/exercise.html')} onMessage={onMessage} />
+          </View>
+          <Button kind="ink" disabled={!ready} busy={running && 'Running'} onPress={run}>
+            {ready ? 'Run code' : 'Loading the editor'}
+          </Button>
+          <View accessibilityLiveRegion="polite">
+            {passed === true ? (
+              <Strong tone="success">That matches the expected output.</Strong>
+            ) : passed === false ? (
+              <Strong tone="danger">The output does not match yet. Compare it with the expected output above.</Strong>
+            ) : result && !result.ok ? (
+              <Strong tone="danger">Your code stopped with an error. The message is in the output.</Strong>
+            ) : null}
+          </View>
+        </View>
+      ) : (
+        <View style={styles.editorPart}>
+          <CodeBlock code={starter || ''} language={language} />
+          <Body>Only Python runs inside lessons. Try this one on a computer.</Body>
         </View>
       )}
-      <View style={[styles.webviewWrap, { borderColor: colors.borderSubtle }]}>
-        <WebView
-          ref={webviewRef}
-          source={require('../../../assets/playground/exercise.html')}
-          onMessage={onMessage}
-          originWhitelist={['*']}
-          javaScriptEnabled
-          domStorageEnabled
-          style={{ backgroundColor: colors.surface }}
-        />
-      </View>
-      <View style={styles.actionsRow}>
-        <Pressable
-          onPress={handleRun}
-          disabled={!ready || running}
-          style={[styles.runBtn, { backgroundColor: colors.brandPrimary, opacity: !ready || running ? 0.5 : 1 }]}
-        >
-          <Text style={[styles.runBtnText, { color: colors.brandOnPrimary }]}>{running ? 'Running…' : 'Run'}</Text>
-        </Pressable>
-        {passed === true && (
-          <View style={styles.resultRow}>
-            <IconCircleCheck size={16} color={colors.success} />
-            <Text style={{ color: colors.success, fontFamily: fontFamilies.sansMedium, fontSize: fontSizes.sm }}>Output matches</Text>
-          </View>
-        )}
-        {passed === false && (
-          <View style={styles.resultRow}>
-            <IconCircleX size={16} color={colors.danger} />
-            <Text style={{ color: colors.danger, fontFamily: fontFamilies.sansMedium, fontSize: fontSizes.sm }}>Not quite — try again</Text>
-          </View>
-        )}
-        {(solutionCode || expectedOutput) && (
-          <Pressable onPress={() => setShowSolution(!showSolution)} style={[styles.toggleRow, { marginLeft: 'auto' }]}>
-            {showSolution ? <IconEyeOff size={16} color={colors.textLink} /> : <IconEye size={16} color={colors.textLink} />}
-            <Text style={[styles.toggleText, { color: colors.textLink }]}>{showSolution ? 'Hide Answer' : 'Show Answer'}</Text>
-          </Pressable>
-        )}
-      </View>
-      {showSolution && (
-        <View style={[styles.solutionBox, { backgroundColor: colors.surfaceSunken, borderColor: colors.borderSubtle }]}>
-          {!!expectedOutput && (
-            <View style={{ marginBottom: spacing.xs }}>
-              <Text style={[styles.boxLabel, { color: colors.textTertiary }]}>EXPECTED OUTPUT</Text>
-              <Text style={[styles.boxText, { color: colors.textPrimary }]}>{expectedOutput}</Text>
-            </View>
-          )}
-          {!!solutionCode && (
-            <View>
-              <Text style={[styles.boxLabel, { color: colors.textTertiary, marginBottom: spacing.xs }]}>REFERENCE SOLUTION</Text>
-              <CodeRenderer code={solutionCode} language={exercise.language} />
-            </View>
-          )}
+
+      {solution ? (
+        <View style={styles.solution}>
+          <TextLink accessibilityRole="button" onPress={() => setSolved(!solved)} style={styles.link}>
+            {solved ? 'Hide the solution' : 'Show a solution'}
+          </TextLink>
+          {solved ? <CodeBlock code={solution} language={language} /> : null}
         </View>
-      )}
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  instructions: { fontSize: fontSizes.base, fontFamily: fontFamilies.sans, lineHeight: fontSizes.base * 1.5 },
-  webviewWrap: { height: 320, borderRadius: radii.md, borderWidth: 1, overflow: 'hidden' },
-  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.base, flexWrap: 'wrap' },
-  runBtn: { paddingVertical: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: radii.sm },
-  runBtnText: { fontFamily: fontFamilies.sansMedium, fontSize: fontSizes.sm },
-  resultRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  note: { fontSize: fontSizes.xs, fontFamily: fontFamilies.sans },
-  targetBox: { padding: spacing.sm, borderRadius: radii.md, borderWidth: 1 },
-  boxLabel: { fontSize: fontSizes.xs, fontFamily: fontFamilies.sansMedium, letterSpacing: 0.5 },
-  boxText: { fontSize: fontSizes.xs, fontFamily: fontFamilies.sansMedium, marginTop: 2 },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: spacing.xs },
-  toggleText: { fontSize: fontSizes.xs, fontFamily: fontFamilies.sansMedium },
-  solutionBox: { padding: spacing.md, borderRadius: radii.md, borderWidth: 1, gap: spacing.xs },
+  exercise: { gap: 24 },
+  expected: { marginTop: 10, borderRadius: radius.panel, backgroundColor: color.sunken },
+  expectedInside: { padding: 16 },
+  mono: { fontFamily: MONO, fontSize: 15, lineHeight: 23 },
+  editorPart: { gap: 12 },
+  editor: { height: 420, overflow: 'hidden', borderWidth: 1, borderColor: color.line, borderRadius: radius.panel, backgroundColor: color.card },
+  solution: { borderTopWidth: 1, borderTopColor: color.line },
+  link: { minHeight: TOUCH, paddingTop: 13 },
 });

@@ -1,341 +1,111 @@
-import { useState } from 'react';
-import { View, Text, Image, StyleSheet, Linking, Pressable, Modal, ScrollView, Platform } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useState } from 'react';
+import { Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconMaximize, IconX } from '@tabler/icons-react-native';
-import { useTheme, fontFamilies, fontSizes, radii, spacing } from '@/theme';
-import { TopicContent } from '@/lib/types';
-import LatexRenderer from '@/components/ui/LatexRenderer';
-import RichMathText from '@/components/ui/RichMathText';
-import CodeRenderer from '@/components/ui/CodeRenderer';
-import YouTubePlayer from '@/components/ui/YouTubePlayer';
-import * as haptics from '@/lib/haptics';
-import { LessonTable, parseTextAndTables } from './LessonTable';
+import { color, radius } from '@/theme';
+import { splitHeading } from '@/lib/lesson-step';
+import type { TopicContent } from '@/lib/types';
+import IconButton from '@/components/app/IconButton';
+import { TextLink } from '@/components/app/Text';
+import CodeBlock from '@/components/rich/CodeBlock';
+import HtmlFrame from '@/components/rich/HtmlFrame';
+import Markdown, { MathBlock } from '@/components/rich/Markdown';
+import { youTubeId } from '@/components/rich/video';
+import YouTube from '@/components/rich/YouTube';
 
-function FullscreenLessonImage({ uri, title }: { uri: string; title?: string }) {
-  const [isFullscreen, setIsFullscreen] = useState(false);
+const attribute = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
+const mediaPage = (inside: string, zoom = false) =>
+  `<!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=${zoom ? 6 : 1}"><style>html,body{margin:0;height:100%;background:${zoom ? color.white : 'transparent'}}body{display:flex;align-items:center;justify-content:center}img,video,audio{width:100%;max-height:100%;object-fit:contain}</style>${inside}`;
+
+/** Opens larger and can be pinched, because diagrams are unreadable at phone width. */
+function LessonImage({ src, alt }: { src: string; alt: string }) {
+  const insets = useSafeAreaInsets();
+  const [open, setOpen] = useState(false);
+  const [ratio, setRatio] = useState(16 / 9);
+  const [failed, setFailed] = useState(false);
+  if (failed) return <TextLink onPress={() => void Linking.openURL(src)}>{`The picture did not load. Open it: ${alt}`}</TextLink>;
   return (
     <>
-      <View style={styles.imageContainer}>
-        <Pressable
-          onPress={() => {
-            haptics.selection();
-            setIsFullscreen(true);
-          }}
-          style={({ pressed }) => [
-            styles.imagePressable,
-            { opacity: pressed ? 0.92 : 1 },
-          ]}
-          accessibilityLabel="View image fullscreen"
-        >
-          <Image
-            source={{ uri }}
-            style={styles.image}
-            resizeMode="contain"
-          />
-          <View style={styles.fullscreenBadge}>
-            <IconMaximize size={14} color="#FFFFFF" />
-            <Text style={styles.fullscreenBadgeText}>Fullscreen</Text>
-          </View>
-        </Pressable>
-      </View>
-
-      <Modal
-        visible={isFullscreen}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setIsFullscreen(false)}
-        statusBarTranslucent={true}
-      >
-        <SafeAreaView style={styles.fullscreenModalWrap} edges={['top', 'bottom']}>
-          {/* Top Header */}
-          <View style={styles.fullscreenHeader}>
-            <Text style={styles.fullscreenTitle} numberOfLines={1}>
-              {title || 'Image Preview'}
-            </Text>
-            <Pressable
-              onPress={() => {
-                haptics.light();
-                setIsFullscreen(false);
-              }}
-              hitSlop={15}
-              style={styles.fullscreenCloseBtn}
-              accessibilityLabel="Close fullscreen image"
-            >
-              <IconX size={20} color="#FFFFFF" />
-            </Pressable>
-          </View>
-
-          {/* Pinch-to-zoom Fullscreen Scroll Area */}
-          <ScrollView
-            contentContainerStyle={styles.fullscreenScrollContent}
-            maximumZoomScale={4}
-            minimumZoomScale={1}
-            showsHorizontalScrollIndicator={false}
-            showsVerticalScrollIndicator={false}
-            centerContent={true}
-          >
-            <Image
-              source={{ uri }}
-              style={styles.fullscreenImage}
-              resizeMode="contain"
-            />
-          </ScrollView>
-        </SafeAreaView>
+      <Pressable accessibilityRole="imagebutton" accessibilityLabel={`${alt}. View larger`} onPress={() => setOpen(true)} style={styles.picture}>
+        <Image
+          source={{ uri: src }}
+          contentFit="contain"
+          onLoad={({ source }) => source.width && source.height && setRatio(Math.max(0.6, source.width / source.height))}
+          onError={() => setFailed(true)}
+          style={{ width: '100%', aspectRatio: ratio }}
+        />
+        <View style={styles.larger}>
+          <IconMaximize size={20} color={color.white} />
+        </View>
+      </Pressable>
+      <Modal visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
+        <View style={[styles.full, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+          <IconButton label="Close the picture" onPress={() => setOpen(false)} style={styles.close}>
+            <IconX size={26} color={color.ink900} />
+          </IconButton>
+          <HtmlFrame title={alt} page={mediaPage(`<img src="${attribute(src)}" alt="${attribute(alt)}">`, true)} />
+        </View>
       </Modal>
     </>
   );
 }
 
-function renderInlineCode(value: string, colors: any) {
-  const codeParts = value.split(/(`[^`]+?`)/g);
-  return codeParts.map((cp, idx) => {
-    const codeMatch = cp.match(/^`([^`]+?)`$/);
-    if (codeMatch) {
-      return (
-        <Text
-          key={idx}
-          style={[
-            styles.inlineCode,
-            { backgroundColor: colors.surfaceSunken, color: colors.textPrimary },
-          ]}
-        >
-          {codeMatch[1]}
-        </Text>
-      );
-    }
-    return cp;
-  });
+/** Later blocks also open with a short line that names them. Show it as a heading. */
+function withHeading(block: TopicContent): TopicContent {
+  if (block.type !== 'text' || /^#/.test(block.content.trim())) return block;
+  const { heading, step } = splitHeading({ ...block, title: undefined }, '');
+  return heading ? { ...block, content: `## ${heading}\n\n${step.content}` } : block;
 }
 
-function FormattedParagraph({ text, colors }: { text: string; colors: any }) {
-  const textWithoutCode = text.replace(/`[^`]+?`/g, '');
-  if (/\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)/.test(textWithoutCode)) {
-    return (
-      <RichMathText
-        text={text}
-        style={[styles.paragraph, { color: colors.textPrimary }]}
-        color={colors.textPrimary}
-        fontSize={fontSizes.lg}
-      />
-    );
-  }
-  // Support `inline code`, [text](url), **bold/highlight**, and plain text
-  const parts = text.split(/(`[^`]+?`|\[.*?\]\(.*?\)|\*\*.*?\*\*)/g);
-
-  return (
-    <Text style={[styles.paragraph, { color: colors.textPrimary }]}>
-      {parts.map((part, pIdx) => {
-        const codeMatch = part.match(/^`([^`]+?)`$/);
-        if (codeMatch) {
-          return (
-            <Text
-              key={pIdx}
-              style={[
-                styles.inlineCode,
-                { backgroundColor: colors.surfaceSunken, color: colors.textPrimary },
-              ]}
-            >
-              {codeMatch[1]}
-            </Text>
-          );
-        }
-        const linkMatch = part.match(/^\[(.*?)\]\((.*?)\)$/);
-        if (linkMatch) {
-          return (
-            <Text
-              key={pIdx}
-              onPress={() => Linking.openURL(linkMatch[2]).catch(() => {})}
-              style={[styles.linkText, { color: '#0084FE' }]}
-            >
-              {renderInlineCode(linkMatch[1], colors)}
-            </Text>
-          );
-        }
-        const boldMatch = part.match(/^\*\*(.*?)\*\*$/);
-        if (boldMatch) {
-          return (
-            <Text key={pIdx} style={[styles.boldHighlight, { color: '#0084FE' }]}>
-              {renderInlineCode(boldMatch[1], colors)}
-            </Text>
-          );
-        }
-        return <Text key={pIdx}>{part}</Text>;
-      })}
-    </Text>
-  );
-}
-
-export default function InfoStepBlock({ content }: { content: TopicContent }) {
-  const { colors } = useTheme();
-
+/** One block of lesson content. A group is a list of blocks. */
+export default function InfoStepBlock({ content, label }: { content: TopicContent; label: string }) {
   switch (content.type) {
+    case 'text':
+      return content.content ? <Markdown>{content.content}</Markdown> : null;
     case 'latex':
-      return <LatexRenderer expression={content.content} />;
+      return <MathBlock tex={content.content} />;
     case 'code':
-      return <CodeRenderer code={content.content} language={content.language} />;
-    case 'youtube':
-    case 'video':
-      return <YouTubePlayer source={content.content} />;
-    case 'image':
-      return (
-        <FullscreenLessonImage
-          uri={content.content}
-          title={content.title}
-        />
-      );
-    case 'audio':
-      return (
-        <View style={[styles.audioBlock, { backgroundColor: colors.surfaceSunken, borderColor: colors.borderSubtle }]}>
-          <Text style={[styles.paragraph, { color: colors.textSecondary }]}>{content.content}</Text>
-        </View>
-      );
+      return <CodeBlock code={content.content} language={content.language} />;
     case 'group':
       return (
-        <View style={[styles.groupWrap]}>
-          {/* {!!content.content && (
-            <Text style={[styles.groupTitle, { color: colors.textPrimary }]}>{content.content}</Text>
-          )} */}
-          {(content.blocks || []).map((subBlock, bIdx) => (
-            <InfoStepBlock key={bIdx} content={subBlock} />
+        <View style={styles.group}>
+          {(content.blocks || []).map((block, index) => (
+            <InfoStepBlock key={index} content={withHeading(block)} label={label} />
           ))}
         </View>
       );
-    case 'text':
-    default:
+    case 'youtube':
+    case 'video': {
+      const id = youTubeId(content.content);
+      const title = content.title || `Video: ${label}`;
+      if (id) return <YouTube id={id} title={title} />;
       return (
-        <View style={styles.textContainer}>
-          {parseTextAndTables(content.content).map((chunk, cIdx) => {
-            if (chunk.type === 'table') {
-              return (
-                <View key={cIdx} style={styles.tableWrap}>
-                  <LessonTable table={chunk.table} colors={colors} />
-                </View>
-              );
-            }
-            return (
-              <View key={cIdx} style={styles.paragraphWrap}>
-                <FormattedParagraph text={chunk.text} colors={colors} />
-              </View>
-            );
-          })}
+        <View style={styles.video}>
+          <HtmlFrame title={title} page={mediaPage(`<video src="${attribute(content.content)}" controls playsinline preload="metadata"></video>`)} />
         </View>
       );
+    }
+    case 'image':
+      return <LessonImage src={content.content} alt={content.title || `Picture for ${label}`} />;
+    case 'audio':
+      return (
+        <View style={styles.audio}>
+          <HtmlFrame title={content.title || `Sound: ${label}`} page={mediaPage(`<audio src="${attribute(content.content)}" controls preload="metadata"></audio>`)} />
+        </View>
+      );
+    default:
+      return null;
   }
 }
 
 const styles = StyleSheet.create({
-  textContainer: {
-    gap: spacing.base,
-  },
-  paragraphWrap: {
-    marginBottom: spacing.xs,
-  },
-  tableWrap: {
-    width: '100%',
-    marginVertical: spacing.xs,
-  },
-  paragraph: {
-    fontSize: fontSizes.lg,
-    fontFamily: fontFamilies.sans,
-    lineHeight: fontSizes.lg * 1.6,
-  },
-  inlineCode: {
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    fontSize: fontSizes.lg * 0.88,
-    borderRadius: 4,
-  },
-  boldHighlight: {
-    fontFamily: fontFamilies.sansBold || fontFamilies.sansMedium,
-    fontWeight: '700',
-  },
-  linkText: {
-    fontFamily: fontFamilies.sansBold || fontFamilies.sansMedium,
-    fontWeight: '700',
-    textDecorationLine: 'underline',
-  },
-  imageContainer: {
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.md,
-  },
-  imagePressable: {
-    width: '100%',
-    position: 'relative',
-    borderRadius: radii.xl,
-    overflow: 'hidden',
-  },
-  image: {
-    width: '100%',
-    height: 220,
-    borderRadius: radii.xl,
-  },
-  fullscreenBadge: {
-    position: 'absolute',
-    top: spacing.sm,
-    right: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(0, 0, 0, 0.68)',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
-    borderRadius: radii.full,
-  },
-  fullscreenBadgeText: {
-    color: '#FFFFFF',
-    fontSize: fontSizes.xs,
-    fontFamily: fontFamilies.sansSemiBold,
-  },
-  fullscreenModalWrap: {
-    flex: 1,
-    backgroundColor: '#000000',
-  },
-  fullscreenHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-    zIndex: 10,
-  },
-  fullscreenTitle: {
-    color: 'rgba(255, 255, 255, 0.8)',
-    fontSize: fontSizes.sm,
-    fontFamily: fontFamilies.sansSemiBold,
-    flex: 1,
-    marginRight: spacing.md,
-  },
-  fullscreenCloseBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fullscreenScrollContent: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  fullscreenImage: {
-    width: '100%',
-    height: '100%',
-  },
-  audioBlock: {
-    padding: spacing.base,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-  },
-  groupWrap: {
-    gap: spacing.sm,
-    marginVertical: spacing.xs,
-  },
-  groupTitle: {
-    fontSize: fontSizes.md,
-    fontFamily: fontFamilies.displaySemiBold,
-    marginBottom: spacing.xs,
-  },
+  group: { gap: 22 },
+  picture: { overflow: 'hidden', borderWidth: 1, borderColor: color.line, borderRadius: radius.panel, backgroundColor: color.white },
+  larger: { position: 'absolute', right: 8, bottom: 8, width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control, backgroundColor: color.ink900 },
+  full: { flex: 1, backgroundColor: color.white },
+  close: { alignSelf: 'flex-end', marginRight: 8 },
+  video: { aspectRatio: 16 / 9, overflow: 'hidden', borderRadius: radius.panel, backgroundColor: color.ink900 },
+  audio: { height: 64 },
 });

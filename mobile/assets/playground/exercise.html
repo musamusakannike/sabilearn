@@ -7,17 +7,15 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" />
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/idea.min.css" />
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
-
   :root{
     --ink-900:#0E0E1A;--ink-500:#6B6B80;--ink-300:#A9A9BC;
-    --surface-page:#F5F3EE;--surface-card:#FFFFFF;
+    --surface-page:#FAF9F7;--surface-card:#FFFFFF;
     --line:#DEDAD0;--line-strong:#C7C2B6;
-    --brand-gold:#F2A900;--brand-gold-600:#D89400;
-    --danger:#E5484D;
-    --font-display:'Space Grotesk',system-ui,sans-serif;
-    --font-mono:'Space Mono','Space Grotesk',monospace;
-    --radius-sm:8px;--radius-md:12px;
+    --brand-gold:#F8BE43;
+    --danger:#B4232A;
+    --font-display:system-ui,sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --radius-sm:4px;--radius-md:12px;
   }
   *{box-sizing:border-box;}
   html,body{height:100%;}
@@ -28,11 +26,12 @@
   }
 
   .editor-wrap{flex:1 1 55%;min-height:0;overflow:hidden;border-bottom:1px solid var(--line);}
-  .CodeMirror{height:100%;font-family:var(--font-mono);font-size:14px;line-height:1.55;}
+  .CodeMirror{height:100%;font-family:var(--font-mono);font-size:16px;line-height:1.5;}
   .cm-s-idea{background:var(--surface-card);}
 
   .toolbar{
-    display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--surface-card);
+    /* The app has its own Run button under this page. */
+    display:none;align-items:center;gap:8px;padding:8px 10px;background:var(--surface-card);
     border-bottom:1px solid var(--line);flex-shrink:0;
   }
   .btn{
@@ -47,20 +46,21 @@
   .console-wrap{flex:1 1 45%;min-height:0;position:relative;background:var(--ink-900);}
   .console{
     height:100%;overflow:auto;color:#EDEDF5;
-    font-family:var(--font-mono);font-size:13px;line-height:1.6;padding:14px;white-space:pre-wrap;word-break:break-word;
+    font-family:var(--font-mono);font-size:15px;line-height:1.55;padding:14px;white-space:pre-wrap;word-break:break-word;
   }
   .console .line-err{color:#FF8A8F;}
-  .console .line-muted{color:#8B8BA0;}
-  .console:empty::before{content:'Output will appear here once you run your code.';color:#8B8BA0;}
+  .console .line-muted{color:#A9A9BC;}
+  .console:empty::before{content:'What your code prints shows up here.';color:#A9A9BC;}
 
   .loading-overlay{
     position:absolute;inset:0;background:rgba(14,14,26,.92);display:flex;flex-direction:column;
-    align-items:center;justify-content:center;gap:10px;font-size:13px;color:#EDEDF5;
+    align-items:center;justify-content:center;gap:10px;font-size:15px;color:#EDEDF5;
   }
   .spinner{
     width:22px;height:22px;border-radius:50%;border:2.5px solid #35354A;
     border-top-color:var(--brand-gold);animation:spin .7s linear infinite;
   }
+  @media (prefers-reduced-motion:reduce){.spinner{animation:none}}
   @keyframes spin{to{transform:rotate(360deg);}}
   .hidden{display:none !important;}
 </style>
@@ -78,7 +78,7 @@
   <div class="console" id="console"></div>
   <div class="loading-overlay hidden" id="loadingOverlay">
     <div class="spinner"></div>
-    <div>Loading Python runtime…</div>
+    <div>Loading Python, the first time takes longest</div>
   </div>
 </div>
 
@@ -126,7 +126,7 @@
     if (pyodideLoading) return pyodideLoading;
 
     els.loadingOverlay.classList.remove('hidden');
-    els.statusText.textContent = 'Loading Python…';
+    els.statusText.textContent = 'Loading Python';
 
     pyodideLoading = new Promise(function(resolve, reject){
       var script = document.createElement('script');
@@ -142,7 +142,7 @@
           })
           .catch(reject);
       };
-      script.onerror = function(){ reject(new Error('Could not load the Python runtime. Check your connection and try again.')); };
+      script.onerror = function(){ pyodideLoading = null; reject(new Error('Python did not load. Check your connection and run it again.')); };
       document.body.appendChild(script);
     });
 
@@ -158,8 +158,8 @@
 
   function runPython(){
     els.console.innerHTML = '';
-    appendConsole('Running…', 'line-muted');
-    els.statusText.textContent = 'Running…';
+    appendConsole('Running', 'line-muted');
+    els.statusText.textContent = 'Running';
     els.runBtn.disabled = true;
 
     var stdout = '';

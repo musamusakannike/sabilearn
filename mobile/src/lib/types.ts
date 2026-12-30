@@ -393,3 +393,11 @@ export interface PlaygroundProject {
   syncState?: 'synced' | 'pending' | 'local';
 }
 
+/** How far a student is in a chapter test. */
+export interface AssessmentProgress {
+  chapter: string;
+  currentIndex: number;
+  userAnswers: Record<string, string>;
+  checkedSteps: Record<string, boolean>;
+  updatedAt: string;
+}

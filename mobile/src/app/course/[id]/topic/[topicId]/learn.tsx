@@ -1,276 +1,110 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { chapterApi, topicApi } from '@/lib/api';
-import { Chapter, Topic } from '@/lib/types';
-import {
-  checkOfflineCourseAccess,
-  computeChaptersWithStatus,
-  getOfflineChapters,
-  getOfflineCourseDetail,
-  getOfflineTopicById,
-  getOfflineTopics,
-} from '@/lib/offlineCourses';
-import {
-  getCachedPaymentStatus,
-  getLocalCourseProgress,
-  isOnline,
-} from '@/lib/offlineSync';
-import { useAuthStore } from '@/store/auth.store';
-import LoadingSpinner from '@/components/ui/LoadingSpinner';
-import EmptyState from '@/components/ui/EmptyState';
+import { courseHref } from '@/lib/course-path';
+import { loadAfterLesson, loadLesson, type AfterLesson } from '@/lib/loadLesson';
+import type { Topic } from '@/lib/types';
+import Button from '@/components/app/Button';
+import Screen from '@/components/app/Screen';
+import { ErrorState, Skeleton, Working } from '@/components/app/States';
 import StepPlayer from '@/components/lesson/StepPlayer';
-import { fontFamilies, spacing } from '@/theme';
-import { INK, MUTED, ACCENT } from '@/theme/brand';
 
-const MAX_POLL_ATTEMPTS = 8;
-const POLL_INTERVAL_MS = 4000;
+const WRITING_CHECKS = 8;
+const CHECK_EVERY_MS = 4000;
 
-export default function TopicLearnScreen() {
+type State = { kind: 'loading' | 'writing' | 'late' } | { kind: 'failed'; status: number } | { kind: 'ready'; topic: Topic };
+
+export default function LessonScreen() {
   const { id, topicId } = useLocalSearchParams<{ id: string; topicId: string }>();
-  const [topic, setTopic] = useState<Topic | null>(null);
-  const [nextTopicId, setNextTopicId] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isPolling, setIsPolling] = useState(false);
-  const [pollAttempt, setPollAttempt] = useState(0);
-  const [errorState, setErrorState] = useState<'not_found' | 'generation_failed' | null>(null);
-  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Each lesson starts clean when Next lesson changes the address.
+  return <Lesson key={topicId} courseId={id} topicId={topicId} />;
+}
 
-  const loadNextTopic = useCallback(async (currentTopic: Topic) => {
-    try {
-      const online = await isOnline();
-      let chapters: Chapter[] = [];
-      if (online) {
-        const res = await chapterApi.byCourse(id);
-        chapters = res.data.data || [];
-      } else {
-        const user = useAuthStore.getState().user;
-        const offlineCourse = await getOfflineCourseDetail(id);
-        const rawChapters = await getOfflineChapters(id);
-        const rawTopics = await getOfflineTopics(id);
-        const offlinePayment = await getCachedPaymentStatus();
-        const localProgress = await getLocalCourseProgress(id, user?._id);
-        const hasAccess = offlineCourse
-          ? checkOfflineCourseAccess(offlineCourse, user, offlinePayment)
-          : false;
-        chapters = computeChaptersWithStatus(rawChapters, rawTopics, localProgress, hasAccess);
-      }
-
-      const orderedTopics = chapters.flatMap((chapter) =>
-        (chapter.topics || []).map((chapterTopic) => ({ chapter, topic: chapterTopic })),
-      );
-      const currentIndex = orderedTopics.findIndex(({ topic: item }) => item._id === currentTopic._id);
-      const nextTopic = currentIndex >= 0
-        ? orderedTopics.slice(currentIndex + 1).find(({ chapter, topic: item }) => {
-            const sameChapter = chapter._id === currentTopic.chapter;
-            return !item.isCompleted && (sameChapter || (chapter.status !== 'locked' && item.isUnlocked));
-          })
-        : undefined;
-      setNextTopicId(nextTopic?.topic._id || null);
-    } catch {
-      setNextTopicId(null);
-    }
-  }, [id]);
-
-  const fetchTopicRef = useRef<((attempt?: number) => Promise<void>) | null>(null);
-
-  const fetchTopic = useCallback(async (attempt: number = 0): Promise<void> => {
-    if (!topicId) return;
-    try {
-      const online = await isOnline();
-      if (!online) {
-        const offlineTopic = await getOfflineTopicById(topicId);
-        if (!offlineTopic) {
-          setErrorState('not_found');
-          setIsLoading(false);
-          setIsPolling(false);
-          return;
-        }
-
-        // Check offline entitlement guard
-        const user = useAuthStore.getState().user;
-        const offlineCourse = await getOfflineCourseDetail(id);
-        const offlinePayment = await getCachedPaymentStatus();
-        if (offlineCourse && !checkOfflineCourseAccess(offlineCourse, user, offlinePayment)) {
-          setErrorState('not_found');
-          setIsLoading(false);
-          setIsPolling(false);
-          return;
-        }
-
-        setTopic(offlineTopic);
-        void loadNextTopic(offlineTopic);
-        setIsLoading(false);
-        setIsPolling(false);
-        return;
-      }
-
-      const res = await topicApi.get(topicId);
-      const fetchedTopic: Topic = res.data.data;
-
-      if (!fetchedTopic) {
-        setErrorState('not_found');
-        setIsLoading(false);
-        setIsPolling(false);
-        return;
-      }
-
-      // If topic has contents, we're done — render the lesson
-      if (fetchedTopic.contents && fetchedTopic.contents.length > 0) {
-        setTopic(fetchedTopic);
-        void loadNextTopic(fetchedTopic);
-        setIsLoading(false);
-        setIsPolling(false);
-        if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
-        return;
-      }
-
-      // Topic exists but has no contents yet — AI may still be generating on the server.
-      // Poll again unless we've exhausted retries.
-      if (attempt < MAX_POLL_ATTEMPTS) {
-        setIsPolling(true);
-        setIsLoading(false);
-        setPollAttempt(attempt + 1);
-        pollTimerRef.current = setTimeout(() => {
-          fetchTopicRef.current?.(attempt + 1);
-        }, POLL_INTERVAL_MS);
-      } else {
-        // Ran out of retries — show the topic anyway (StepPlayer handles empty state gracefully)
-        setTopic(fetchedTopic);
-        void loadNextTopic(fetchedTopic);
-        setIsPolling(false);
-        setIsLoading(false);
-        setErrorState('generation_failed');
-      }
-    } catch (err: any) {
-      // If network failure, attempt offline fallback before failing
-      const offlineTopic = await getOfflineTopicById(topicId);
-      if (offlineTopic) {
-        setTopic(offlineTopic);
-        void loadNextTopic(offlineTopic);
-        setIsLoading(false);
-        setIsPolling(false);
-        return;
-      }
-
-      if (err?.response?.status === 404) {
-        setErrorState('not_found');
-        setIsLoading(false);
-        setIsPolling(false);
-      } else if (attempt < MAX_POLL_ATTEMPTS) {
-        // Network error or server timeout — retry gracefully
-        setIsPolling(true);
-        setIsLoading(false);
-        setPollAttempt(attempt + 1);
-        pollTimerRef.current = setTimeout(() => {
-          fetchTopicRef.current?.(attempt + 1);
-        }, POLL_INTERVAL_MS);
-      } else {
-        setErrorState('generation_failed');
-        setIsLoading(false);
-        setIsPolling(false);
-      }
-    }
-  }, [topicId, loadNextTopic, id]);
+function Lesson({ courseId, topicId }: { courseId: string; topicId: string }) {
+  const [state, setState] = useState<State>({ kind: 'loading' });
+  const [after, setAfter] = useState<AfterLesson>({ label: 'Back to the course', href: courseHref(courseId) });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    fetchTopicRef.current = fetchTopic;
-  }, [fetchTopic]);
-
-  useEffect(() => {
-    fetchTopic(0);
-    return () => {
-      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+    let left = false;
+    let timer: ReturnType<typeof setTimeout>;
+    // A lesson in a new course can still be being written on the server. Look again until it is there.
+    const look = async (checks: number) => {
+      try {
+        const topic = await loadLesson(courseId, topicId);
+        if (left) return;
+        if (topic.contents?.length) {
+          setState({ kind: 'ready', topic });
+          const next = await loadAfterLesson(courseId, topicId);
+          if (!left) setAfter(next);
+        } else if (checks < WRITING_CHECKS) {
+          setState({ kind: 'writing' });
+          timer = setTimeout(() => void look(checks + 1), CHECK_EVERY_MS);
+        } else {
+          setState({ kind: 'late' });
+        }
+      } catch (reason) {
+        if (left) return;
+        const status = (reason as { response?: { status?: number } })?.response?.status ?? 0;
+        if (status === 403) router.replace({ pathname: '/course/[id]', params: { id: courseId, paywall: 'true' } });
+        else setState({ kind: 'failed', status });
+      }
     };
-  }, [fetchTopic]);
+    void look(0);
+    return () => {
+      left = true;
+      clearTimeout(timer);
+    };
+  }, [courseId, topicId, attempt]);
 
-  const handleClose = () => {
-    if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
-    router.replace(`/course/${id}` as any);
-  };
+  const retry = useCallback(() => {
+    setState({ kind: 'loading' });
+    setAttempt((value) => value + 1);
+  }, []);
+  const close = () => (router.canDismiss() ? router.dismissTo(courseHref(courseId)) : router.replace(courseHref(courseId)));
 
-  const handleContinue = () => {
-    if (nextTopicId) {
-      router.replace({
-        pathname: '/course/[id]/topic/[topicId]/learn',
-        params: { id, topicId: nextTopicId },
-      } as any);
-      return;
-    }
-    handleClose();
-  };
-
-  if (isLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <LoadingSpinner size="large" />
-        <Text style={styles.loadingTitle}>Preparing your lesson…</Text>
-        <Text style={styles.loadingSubtitle}>
-          Formatting interactive steps and practice check-ins
-        </Text>
-      </View>
-    );
+  if (state.kind === 'ready') {
+    return <StepPlayer topic={state.topic} onClose={close} onContinue={() => (after.label === 'Back to the course' ? close() : router.replace(after.href))} continueLabel={after.label} />;
   }
 
-  // AI is actively generating content — show a friendly polling UI
-  if (isPolling) {
-    return (
-      <View style={styles.loadingContainer}>
-        <LoadingSpinner size="large" />
-        <Text style={styles.loadingTitle}>✨ AI is crafting your lesson…</Text>
-        <Text style={styles.loadingSubtitle}>
-          Your personalised content is being generated.{'\n'}This usually takes 15–30 seconds.
-        </Text>
-        <Text style={styles.pollAttemptText}>
-          Checking for content ({pollAttempt}/{MAX_POLL_ATTEMPTS})
-        </Text>
-      </View>
-    );
-  }
-
-  if (errorState === 'not_found') {
-    return <EmptyState title="Topic not found" />;
-  }
-
-  if (!topic) return <EmptyState title="Topic not found" />;
-
+  const toCourse = (
+    <Button kind="outline" onPress={close} style={styles.back}>
+      Back to the course
+    </Button>
+  );
   return (
-    <StepPlayer
-      topic={topic}
-      onClose={handleClose}
-      onContinue={handleContinue}
-    />
+    <Screen back={courseHref(courseId)}>
+      {state.kind === 'failed' ? (
+        <>
+          {state.status === 404 ? (
+            <ErrorState title="This lesson does not exist">It may have been removed from the course.</ErrorState>
+          ) : (
+            <ErrorState title="The lesson did not load" onRetry={retry} />
+          )}
+          {toCourse}
+        </>
+      ) : state.kind === 'late' ? (
+        <>
+          <ErrorState title="This lesson is not ready yet" onRetry={retry}>
+            It is still being written. Try again in a few minutes.
+          </ErrorState>
+          {toCourse}
+        </>
+      ) : state.kind === 'writing' ? (
+        <Working title="This lesson is being written">It opens here by itself when it is ready.</Working>
+      ) : (
+        <View accessible accessibilityRole="progressbar" accessibilityLabel="Opening your lesson" style={styles.loading}>
+          <Skeleton style={{ height: 38, width: '80%' }} />
+          <Skeleton style={{ height: 18, marginTop: 14 }} />
+          <Skeleton style={{ height: 18, width: '92%' }} />
+          <Skeleton style={{ height: 18, width: '60%' }} />
+        </View>
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-    gap: spacing.sm,
-  },
-  loadingTitle: {
-    marginTop: spacing.md,
-    fontSize: 16,
-    fontFamily: fontFamilies.sansBold,
-    color: INK,
-    textAlign: 'center',
-  },
-  loadingSubtitle: {
-    fontSize: 13,
-    fontFamily: fontFamilies.sans,
-    color: MUTED,
-    textAlign: 'center',
-    lineHeight: 19,
-  },
-  pollAttemptText: {
-    marginTop: spacing.xs,
-    fontSize: 11,
-    fontFamily: fontFamilies.sans,
-    color: ACCENT,
-    textAlign: 'center',
-  },
+  back: { alignSelf: 'flex-start', marginTop: 20 },
+  loading: { gap: 12, paddingTop: 20 },
 });

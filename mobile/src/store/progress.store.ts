@@ -51,7 +51,7 @@ interface ProgressState {
   savePosition: (data: { courseId: string; chapterId?: string; topicId?: string; contentIndex: number }) => Promise<void>;
   fetchCourseProgress: (courseId: string) => Promise<{ totalTopics: number; completedTopics: number; percentComplete: number } | null>;
   fetchTopicProgress: (topicId: string) => Promise<{ lastContentIndex: number; isCompleted: boolean } | null>;
-  completeTopic: (data: { courseId: string; topicId: string }) => Promise<{ success: boolean; earnedXp?: number; isCourseComplete?: boolean }>;
+  completeTopic: (data: { courseId: string; topicId: string }) => Promise<{ success: boolean; earnedXp?: number; isCourseComplete?: boolean; /** Kept on this phone until there is a connection. */ queued?: boolean }>;
   submitExercise: (data: {
     courseId: string;
     topicId?: string;
@@ -64,6 +64,7 @@ interface ProgressState {
     isPassed?: boolean;
     earnedXp?: number;
     alreadyRewarded?: boolean;
+    queued?: boolean;
   } | null>;
 }
 
@@ -240,6 +241,7 @@ export const useProgressStore = create<ProgressState>((set, get) => {
             success: true,
             earnedXp: offlineRes.earnedXp,
             isCourseComplete: offlineRes.isCourseComplete,
+            queued: true,
           };
         }
 
@@ -260,6 +262,7 @@ export const useProgressStore = create<ProgressState>((set, get) => {
             success: true,
             earnedXp: offlineRes.earnedXp,
             isCourseComplete: offlineRes.isCourseComplete,
+            queued: true,
           };
         } catch {
           return { success: false };
@@ -288,6 +291,7 @@ export const useProgressStore = create<ProgressState>((set, get) => {
             isPassed: offRes.isPassed,
             earnedXp: offRes.earnedXp,
             alreadyRewarded: offRes.alreadyRewarded,
+            queued: true,
           };
         }
 
@@ -333,6 +337,7 @@ export const useProgressStore = create<ProgressState>((set, get) => {
             isPassed: offRes.isPassed,
             earnedXp: offRes.earnedXp,
             alreadyRewarded: offRes.alreadyRewarded,
+            queued: true,
           };
         } catch {
           return null;
