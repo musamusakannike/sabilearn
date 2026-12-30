@@ -45,28 +45,21 @@ export const DEFAULT_SETTINGS: IUserSettings = {
   timezoneOffset: 0,
 };
 
-async function syncOnboardingPreferences(updateSettingsFn: (settings: Partial<IUserSettings>) => Promise<any>) {
-  try {
-    const onboarding = useOnboardingStore.getState();
-    if (!onboarding.hasOnboarded) return;
-
-    const { reminderTime, dailyGoalMinutes } = onboarding;
-    if (reminderTime) {
-      let hour24 = reminderTime.hour % 12;
-      if (reminderTime.period === 'PM') {
-        hour24 += 12;
-      }
-      await updateSettingsFn({
-        reminderHour: hour24,
-        reminderMinute: reminderTime.minute,
-        dailyGoalMinutes: dailyGoalMinutes || 10,
-        studyReminders: false,
-        pushNotifications: false,
-      });
-    }
-  } catch (e) {
-    console.warn('Failed to sync onboarding preferences:', e);
-  }
+/**
+ * Sends the reminder choice made during onboarding, once. After that the setting belongs
+ * to the student: signing in again must not undo what they picked in Settings.
+ */
+async function applyReminderChoice(updateSettings: AuthState['updateSettings'], isNewAccount = false) {
+  const { reminderChoice, clearReminderChoice } = useOnboardingStore.getState();
+  // Someone who made an account without being asked has not agreed to reminders.
+  if (!reminderChoice && !isNewAccount) return;
+  const on = reminderChoice?.on ?? false;
+  const result = await updateSettings({
+    studyReminders: on,
+    pushNotifications: on,
+    ...(reminderChoice?.on ? { reminderHour: reminderChoice.hour, reminderMinute: reminderChoice.minute } : {}),
+  });
+  if (result.success) await clearReminderChoice();
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -105,7 +98,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         } else {
           await get().fetchMe();
         }
-        await syncOnboardingPreferences(get().updateSettings);
+        await applyReminderChoice(get().updateSettings);
         set({ isLoading: false });
         return { success: true };
       }
@@ -129,7 +122,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         } else {
           await get().fetchMe();
         }
-        await syncOnboardingPreferences(get().updateSettings);
+        await applyReminderChoice(get().updateSettings, true);
         set({ isLoading: false });
         return { success: true };
       }
@@ -151,6 +144,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       } else {
         await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
         const signInResult = await GoogleSignin.signIn();
+        if (signInResult.type === 'cancelled') {
+          set({ isLoading: false });
+          return { success: false };
+        }
         const idToken = signInResult.data?.idToken || (signInResult as any).idToken;
         if (!idToken) {
           set({ isLoading: false });
@@ -174,7 +171,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         } else {
           await get().fetchMe();
         }
-        await syncOnboardingPreferences(get().updateSettings);
+        await applyReminderChoice(get().updateSettings);
         set({ isLoading: false });
         return { success: true };
       }
@@ -220,7 +217,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         } else {
           await get().fetchMe();
         }
-        await syncOnboardingPreferences(get().updateSettings);
+        await applyReminderChoice(get().updateSettings);
         set({ isLoading: false });
         return { success: true };
       }

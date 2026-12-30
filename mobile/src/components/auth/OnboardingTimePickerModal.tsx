@@ -13,7 +13,12 @@ import {
 import { IconChevronDown, IconX } from '@tabler/icons-react-native';
 import { fontFamilies, spacing } from '@/theme';
 import * as haptics from '@/lib/haptics';
-import { ReminderTime } from '@/store/onboarding.store';
+
+export interface ReminderTime {
+  hour: number; // 1-12
+  minute: number;
+  period: 'AM' | 'PM';
+}
 
 interface OnboardingTimePickerModalProps {
   value: ReminderTime;

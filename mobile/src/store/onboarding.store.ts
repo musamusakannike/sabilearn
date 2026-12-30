@@ -2,91 +2,54 @@ import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORAGE_KEY = 'sabilearn_has_onboarded';
-const PREFS_KEY = 'sabilearn_onboarding_preferences';
+const REMINDER_KEY = 'sabilearn_reminder_choice';
 
-export interface ReminderTime {
-  hour: number; // 1-12
-  minute: number; // 0-59
-  period: 'AM' | 'PM';
+/** Hour is 0 to 23. */
+export interface ReminderChoice {
+  on: boolean;
+  hour: number;
+  minute: number;
 }
 
-export interface OnboardingPreferences {
-  interest: string; // 'games' | 'ai' | 'websites' | 'mobile'
-  starterCourse: string; // 'python' | 'robotics' | 'django' | 'web_dev' | 'blockchain' | 'prompt_engineering'
-  dailyGoalMinutes: number; // 5 | 10 | 20
-  reminderTime: ReminderTime;
-}
-
-interface OnboardingState extends OnboardingPreferences {
+interface OnboardingState {
   hasOnboarded: boolean;
   isInitialized: boolean;
-  setInterest: (interest: string) => void;
-  setStarterCourse: (course: string) => void;
-  setDailyGoalMinutes: (minutes: number) => void;
-  setReminderTime: (time: ReminderTime) => void;
+  /** What the student picked on this phone, until an account has taken it over. */
+  reminderChoice: ReminderChoice | null;
   initialize: () => Promise<void>;
-  completeOnboarding: () => Promise<void>;
+  completeOnboarding: (choice?: ReminderChoice) => Promise<void>;
+  clearReminderChoice: () => Promise<void>;
 }
 
-export const useOnboardingStore = create<OnboardingState>((set, get) => ({
+export const useOnboardingStore = create<OnboardingState>((set) => ({
   hasOnboarded: false,
   isInitialized: false,
-  interest: 'ai',
-  starterCourse: 'python',
-  dailyGoalMinutes: 10,
-  reminderTime: { hour: 5, minute: 30, period: 'PM' },
-
-  setInterest: (interest: string) => set({ interest }),
-  setStarterCourse: (starterCourse: string) => set({ starterCourse }),
-  setDailyGoalMinutes: (dailyGoalMinutes: number) => set({ dailyGoalMinutes }),
-  setReminderTime: (reminderTime: ReminderTime) => set({ reminderTime }),
+  reminderChoice: null,
 
   initialize: async () => {
     try {
-      const [hasOnboardedVal, prefsVal] = await Promise.all([
-        AsyncStorage.getItem(STORAGE_KEY),
-        AsyncStorage.getItem(PREFS_KEY),
-      ]);
-
-      let prefs: Partial<OnboardingPreferences> = {};
-      if (prefsVal) {
-        try {
-          prefs = JSON.parse(prefsVal);
-        } catch {}
-      }
-
-      set({
-        hasOnboarded: hasOnboardedVal === 'true',
-        interest: prefs.interest ?? 'ai',
-        starterCourse: prefs.starterCourse ?? 'python',
-        dailyGoalMinutes: prefs.dailyGoalMinutes ?? 10,
-        reminderTime: prefs.reminderTime ?? { hour: 5, minute: 30, period: 'PM' },
-      });
+      const [onboarded, choice] = await Promise.all([AsyncStorage.getItem(STORAGE_KEY), AsyncStorage.getItem(REMINDER_KEY)]);
+      set({ hasOnboarded: onboarded === 'true', reminderChoice: choice ? (JSON.parse(choice) as ReminderChoice) : null });
     } catch {
-      // default to initial state
+      // Not readable: the student sees onboarding again, nothing worse.
     } finally {
       set({ isInitialized: true });
     }
   },
 
-  completeOnboarding: async () => {
-    const { interest, starterCourse, dailyGoalMinutes, reminderTime } = get();
-    set({ hasOnboarded: true });
-
+  completeOnboarding: async (choice) => {
+    set({ hasOnboarded: true, reminderChoice: choice ?? null });
     try {
-      const prefs: OnboardingPreferences = {
-        interest,
-        starterCourse,
-        dailyGoalMinutes,
-        reminderTime,
-      };
-      await Promise.all([
-        AsyncStorage.setItem(STORAGE_KEY, 'true'),
-        AsyncStorage.setItem(PREFS_KEY, JSON.stringify(prefs)),
-      ]);
+      await AsyncStorage.setItem(STORAGE_KEY, 'true');
+      if (choice) await AsyncStorage.setItem(REMINDER_KEY, JSON.stringify(choice));
+      else await AsyncStorage.removeItem(REMINDER_KEY);
     } catch {
-      // non-fatal
+      // Kept in memory for this session.
     }
   },
-}));
 
+  clearReminderChoice: async () => {
+    set({ reminderChoice: null });
+    await AsyncStorage.removeItem(REMINDER_KEY).catch(() => {});
+  },
+}));

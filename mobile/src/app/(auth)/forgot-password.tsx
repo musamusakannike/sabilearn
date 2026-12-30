@@ -1,320 +1,99 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator,
-} from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { IconCheck, IconAlertTriangle } from '@tabler/icons-react-native';
 import { authApi } from '@/lib/api';
-import { fontFamilies, spacing } from '@/theme';
-import OnboardingSpeechBubble from '@/components/auth/OnboardingSpeechBubble';
-import AuthHeader from '@/components/auth/AuthHeader';
-import { ResponsiveContainer } from '@/components/ResponsiveContainer';
-import { useResponsive } from '@/hooks/useResponsive';
 import * as haptics from '@/lib/haptics';
+import Button from '@/components/app/Button';
+import Field from '@/components/app/Field';
+import { LizardAsleep } from '@/components/app/Lizard';
+import Screen from '@/components/app/Screen';
+import { Problem } from '@/components/app/States';
+import { Body, Strong, TextLink, Title } from '@/components/app/Text';
+import { Switcher } from '@/components/auth/AuthParts';
+import { isEmail } from '@/components/auth/useAuthFlow';
+
+const SUPPORT = 'info@sabilearn.online';
 
 export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState('');
-  const [isFocused, setIsFocused] = useState(false);
+  const [emailError, setEmailError] = useState('');
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  const toLogin = () => router.replace('/(auth)/login');
 
-  const handleSubmit = async () => {
-    setError('');
-    if (!email.trim()) {
-      setError('Please enter your email address.');
-      haptics.error();
-      return;
+  const submit = async () => {
+    if (!isEmail(email)) {
+      setEmailError('Enter the email you signed up with.');
+      return haptics.error();
     }
-    setIsLoading(true);
+    setStatus('sending');
     try {
       await authApi.forgotPassword(email.trim());
-      setSent(true);
       haptics.success();
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Could not send reset email. Please try again.');
+      setStatus('sent');
+    } catch {
       haptics.error();
-    } finally {
-      setIsLoading(false);
+      setStatus('failed');
     }
   };
 
-  const handleReturnToLogin = () => {
-    haptics.light();
-    router.replace('/(auth)/login');
-  };
+  if (status === 'sent') {
+    return (
+      <Screen back="/(auth)/login">
+        <LizardAsleep width={260} style={styles.art} />
+        <Title style={styles.title}>Check your email</Title>
+        <Body style={styles.lede}>
+          If <Strong style={{ fontSize: 17 }}>{email.trim()}</Strong> has an account, a reset link is on its way. It lasts one hour. Look in spam if you do not see it.
+        </Body>
+        <Button onPress={toLogin}>Back to log in</Button>
+        <TextLink style={styles.other} onPress={() => setStatus('idle')}>
+          Use a different email
+        </TextLink>
+      </Screen>
+    );
+  }
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom', 'left', 'right']}>
-      {/* Subtle Binary Code Backdrop */}
-      <View style={styles.binaryBackdrop} pointerEvents="none">
-        <Text style={styles.binaryText}>0 0 1 0 0 1 0 1 0 0 0 1 1 0 1 0 0</Text>
-        <Text style={styles.binaryText}>1 0 0 1 0 1 1 0 0 1 1 0 1 0 1 0 0 1</Text>
+    <Screen back="/(auth)/login">
+      <Title style={styles.title}>Reset your password</Title>
+      <Body style={styles.lede}>Enter your email and we will send you a link to set a new one.</Body>
+      <View style={styles.form}>
+        <Field
+          label="Email"
+          value={email}
+          onChangeText={(text) => {
+            setEmail(text);
+            setEmailError('');
+          }}
+          error={emailError}
+          editable={status !== 'sending'}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          returnKeyType="send"
+          onSubmitEditing={() => void submit()}
+        />
+        {status === 'failed' ? (
+          <View>
+            <Problem>We could not send the link. Check your connection and try again.</Problem>
+            <TextLink style={styles.other} onPress={() => void Linking.openURL(`mailto:${SUPPORT}`)}>
+              Write to {SUPPORT} for help
+            </TextLink>
+          </View>
+        ) : null}
+        <Button onPress={() => void submit()} busy={status === 'sending' && 'Sending'}>
+          Send the link
+        </Button>
       </View>
-
-      <ResponsiveContainer maxWidth={520} paddingHorizontal={0} style={{ flex: 1, width: '100%' }}>
-        <AuthHeader fallbackRoute="/(auth)/login" />
-
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={{ flex: 1 }}
-        >
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={styles.scrollContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Mascot Speech Bubble */}
-            <OnboardingSpeechBubble
-              text={
-                sent
-                  ? 'Check your inbox! We sent instructions to reset your password.'
-                  : 'Forgot your password? Enter your email and we’ll help you reset it.'
-              }
-            />
-
-            {sent ? (
-              <View style={styles.formContainer}>
-                <View style={styles.successBox}>
-                  <View style={styles.checkCircle}>
-                    <IconCheck size={20} color="#16A34A" strokeWidth={2.6} />
-                  </View>
-                  <View style={styles.successTextWrap}>
-                    <Text style={styles.successTitle}>Reset link dispatched</Text>
-                    <Text style={styles.successDescription}>
-                      If an account exists for <Text style={styles.boldEmail}>{email}</Text>, a reset
-                      email with recovery instructions is on its way.
-                    </Text>
-                  </View>
-                </View>
-
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  onPress={handleReturnToLogin}
-                  style={styles.primaryButton}
-                >
-                  <Text style={styles.primaryButtonText}>Return to Sign In</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <View style={styles.formContainer}>
-                {/* Error Message */}
-                {!!error && (
-                  <View style={styles.errorBox}>
-                    <IconAlertTriangle size={18} color="#DC2626" />
-                    <Text style={styles.errorText}>{error}</Text>
-                  </View>
-                )}
-
-                <View style={styles.field}>
-                  <Text style={styles.label}>Email address</Text>
-                  <TextInput
-                    value={email}
-                    onChangeText={setEmail}
-                    onFocus={() => setIsFocused(true)}
-                    onBlur={() => setIsFocused(false)}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    autoComplete="email"
-                    placeholder="you@example.com"
-                    placeholderTextColor="#8E8E9F"
-                    style={[styles.input, isFocused && styles.inputFocused]}
-                  />
-                </View>
-
-                {/* Primary Action Button */}
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  disabled={isLoading}
-                  onPress={handleSubmit}
-                  style={[styles.primaryButton, isLoading && styles.primaryButtonDisabled]}
-                >
-                  {isLoading ? (
-                    <ActivityIndicator color="#0E0E1A" size="small" />
-                  ) : (
-                    <Text style={styles.primaryButtonText}>Send Reset Link</Text>
-                  )}
-                </TouchableOpacity>
-
-                {/* Footer Navigation */}
-                <View style={styles.footerRow}>
-                  <Text style={styles.footerText}>Remembered your password? </Text>
-                  <Pressable
-                    onPress={handleReturnToLogin}
-                    style={({ pressed }) => [pressed && styles.pressedOpacity]}
-                  >
-                    <Text style={styles.footerLink}>Sign in</Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </ResponsiveContainer>
-    </SafeAreaView>
+      <Switcher question="Remembered it?" answer="Log in" onPress={toLogin} />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  binaryBackdrop: {
-    position: 'absolute',
-    top: 4,
-    left: 0,
-    right: 0,
-    opacity: 0.14,
-    alignItems: 'center',
-  },
-  binaryText: {
-    fontFamily: fontFamilies.sans,
-    fontSize: 12,
-    color: '#35354A',
-    letterSpacing: 6,
-    lineHeight: 18,
-  },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: spacing['2xl'],
-  },
-  formContainer: {
-    paddingHorizontal: spacing.lg,
-    marginTop: spacing.sm,
-    gap: spacing.base,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    backgroundColor: '#FFF1F2',
-    borderColor: '#FECDD3',
-    borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: spacing.base,
-    borderRadius: 14,
-  },
-  errorText: {
-    fontSize: 14,
-    fontFamily: fontFamilies.sansMedium,
-    color: '#DC2626',
-    flexShrink: 1,
-  },
-  successBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    backgroundColor: '#F0FDF4',
-    borderColor: '#BBF7D0',
-    borderWidth: 1.5,
-    padding: spacing.base,
-    borderRadius: 16,
-    marginTop: spacing.xs,
-  },
-  checkCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#DCFCE7',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  successTextWrap: {
-    flex: 1,
-    gap: 4,
-  },
-  successTitle: {
-    fontSize: 16,
-    fontFamily: fontFamilies.sansBold,
-    color: '#15803D',
-    letterSpacing: -0.2,
-  },
-  successDescription: {
-    fontSize: 14,
-    fontFamily: fontFamilies.sans,
-    color: '#166534',
-    lineHeight: 20,
-  },
-  boldEmail: {
-    fontFamily: fontFamilies.sansBold,
-  },
-  field: {
-    gap: 6,
-  },
-  label: {
-    fontSize: 14,
-    fontFamily: fontFamilies.sansBold,
-    color: '#0E0E1A',
-    letterSpacing: -0.2,
-  },
-  input: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#E5E5EB',
-    borderRadius: 16,
-    paddingHorizontal: spacing.base,
-    paddingVertical: 14,
-    fontSize: 16,
-    fontFamily: fontFamilies.sans,
-    color: '#0E0E1A',
-  },
-  inputFocused: {
-    borderColor: '#FF8A1E',
-  },
-  primaryButton: {
-    backgroundColor: '#FF8A1E',
-    borderRadius: 18,
-    paddingVertical: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#FF8A1E',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
-    marginTop: spacing.xs,
-  },
-  primaryButtonDisabled: {
-    opacity: 0.7,
-  },
-  primaryButtonText: {
-    fontSize: 18,
-    fontFamily: fontFamilies.sansBold,
-    color: '#0E0E1A',
-    letterSpacing: -0.2,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: spacing.xs,
-  },
-  footerText: {
-    fontSize: 15,
-    fontFamily: fontFamilies.sans,
-    color: '#6B6B80',
-  },
-  footerLink: {
-    fontSize: 15,
-    fontFamily: fontFamilies.sansBold,
-    color: '#0E0E1A',
-  },
-  pressedOpacity: {
-    opacity: 0.6,
-  },
+  title: { fontSize: 40, lineHeight: 44, letterSpacing: -1.4, marginTop: 8 },
+  lede: { fontSize: 17, lineHeight: 26, marginTop: 12, marginBottom: 24 },
+  form: { gap: 18 },
+  art: { marginTop: 8, marginBottom: 20 },
+  other: { alignSelf: 'flex-start', paddingVertical: 12, marginTop: 6 },
 });
