@@ -24,7 +24,6 @@ export function useIapPurchase() {
   const [configured, setConfigured] = useState(false);
 
   const loadOffering = useCallback(async () => {
-    setLoadingOffer(true);
     try {
       const ok = await configurePurchases();
       setConfigured(ok);
@@ -51,7 +50,15 @@ export function useIapPurchase() {
   }, [uid]);
 
   useEffect(() => {
+    // Nothing is set until the App Store has answered, so this does not render twice.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadOffering();
+  }, [loadOffering]);
+
+  const reload = useCallback(() => {
+    setProblem('');
+    setLoadingOffer(true);
+    return loadOffering();
   }, [loadOffering]);
 
   const syncServer = useCallback(async () => {
@@ -128,6 +135,6 @@ export function useIapPurchase() {
     configured,
     purchase,
     restore,
-    reload: loadOffering,
+    reload,
   };
 }

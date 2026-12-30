@@ -23,7 +23,8 @@ export default function CoursePaywall(props: PaywallProps) {
 }
 
 function AppStore({ course, open, onClose, onUnlocked }: PaywallProps) {
-  const { priceString, purchase, restore, busy, loadingOffer, problem } = useIapPurchase();
+  const { priceString, purchase, restore, reload, busy, loadingOffer, problem } = useIapPurchase();
+  const priceMissing = !priceString && !loadingOffer;
   const after = async (work: Promise<boolean>) => {
     if (await work) onUnlocked();
   };
@@ -31,14 +32,14 @@ function AppStore({ course, open, onClose, onUnlocked }: PaywallProps) {
     <Sheet open={open} onClose={onClose} title="This is a paid course">
       <View style={styles.part}>
         <Body>{course.title} comes with all-access, which opens every paid course.</Body>
-        <Button busy={busy ? 'Opening the App Store' : loadingOffer && 'Getting the price'} onPress={() => void after(purchase())}>
-          {priceString ? `Subscribe, ${priceString} a month` : 'Subscribe'}
+        <Button busy={busy ? 'Opening the App Store' : loadingOffer && 'Getting the price'} onPress={() => void (priceMissing ? reload() : after(purchase()))}>
+          {priceString ? `Subscribe, ${priceString} a month` : 'Get the price again'}
         </Button>
         <Button kind="outline" disabled={busy} onPress={() => void after(restore())}>
           Restore purchases
         </Button>
         <Small>It renews every month until you cancel. You can cancel in your Apple account settings, at least 24 hours before the month ends.</Small>
-        <Problem>{problem}</Problem>
+        <Problem>{problem || (priceMissing && 'The App Store did not send the price. Check your connection, then try again.') || null}</Problem>
       </View>
     </Sheet>
   );

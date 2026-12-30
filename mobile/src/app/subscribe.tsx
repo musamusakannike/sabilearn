@@ -99,20 +99,21 @@ function Compare() {
 
 /** iPhones buy through the App Store only, and Apple does not allow any other way to pay to be mentioned there. */
 function AppStore({ onDone }: { onDone: () => void }) {
-  const { priceString, purchase, restore, busy, loadingOffer, problem } = useIapPurchase();
+  const { priceString, purchase, restore, reload, busy, loadingOffer, problem } = useIapPurchase();
+  const priceMissing = !priceString && !loadingOffer;
   const after = async (work: Promise<boolean>) => {
     if (await work) onDone();
   };
   return (
     <View style={styles.pay}>
       {priceString ? <Title aria-level={2}>{priceString} a month</Title> : null}
-      <Button busy={busy ? 'Opening the App Store' : loadingOffer && 'Getting the price'} onPress={() => void after(purchase())}>
-        Subscribe
+      <Button busy={busy ? 'Opening the App Store' : loadingOffer && 'Getting the price'} onPress={() => void (priceMissing ? reload() : after(purchase()))}>
+        {priceMissing ? 'Get the price again' : 'Subscribe'}
       </Button>
       <Button kind="outline" disabled={busy} onPress={() => void after(restore())}>
         Restore purchases
       </Button>
-      <Problem>{problem}</Problem>
+      <Problem>{problem || (priceMissing && 'The App Store did not send the price. Check your connection, then try again.') || null}</Problem>
       <Small>It renews every month until you cancel. You can cancel in your Apple account settings, at least 24 hours before the month ends.</Small>
     </View>
   );

@@ -12,7 +12,7 @@ function apiErrorMessage(err: unknown, fallback: string): string {
 }
 
 export function usePaystackPurchase() {
-  const user = useAuthStore((s) => s.user);
+  const email = useAuthStore((s) => s.user?.email);
   const paystackContext = usePaystack();
   const popup = paystackContext?.popup;
   const [busy, setBusy] = useState(false);
@@ -69,7 +69,7 @@ export function usePaystackPurchase() {
 
   const purchaseSubscription = useCallback(
     async (opts?: { recurring?: boolean }): Promise<boolean> => {
-      if (!user?.email) {
+      if (!email) {
         setProblem('Sign in to subscribe.');
         return false;
       }
@@ -96,7 +96,7 @@ export function usePaystackPurchase() {
         const res = await paymentApi.initializeManualSubscription({ clientCheckout: true });
         const { reference, amount } = res.data.data;
         return await checkout({
-          email: user.email,
+          email,
           amountKobo: amount ?? SUBSCRIPTION_AMOUNT_KOBO,
           reference,
         });
@@ -110,12 +110,12 @@ export function usePaystackPurchase() {
         }
       }
     },
-    [checkout, user?.email]
+    [checkout, email]
   );
 
   const purchaseCourse = useCallback(
     async (courseId: string, amountKobo: number): Promise<boolean> => {
-      if (!user?.email) {
+      if (!email) {
         setProblem('Sign in to buy this course.');
         return false;
       }
@@ -140,7 +140,7 @@ export function usePaystackPurchase() {
         const res = await paymentApi.initializeCoursePurchase(courseId, { clientCheckout: true });
         const { reference, amount } = res.data.data;
         return await checkout({
-          email: user.email,
+          email,
           amountKobo: amount ?? amountKobo,
           reference,
         });
@@ -154,7 +154,7 @@ export function usePaystackPurchase() {
         }
       }
     },
-    [checkout, user?.email]
+    [checkout, email]
   );
 
   return {

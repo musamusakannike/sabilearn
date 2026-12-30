@@ -14,7 +14,7 @@ import { InstrumentSans_600SemiBold } from '@expo-google-fonts/instrument-sans/6
 import NetInfo from '@react-native-community/netinfo';
 import { useAuthStore } from '@/store/auth.store';
 import { useOnboardingStore } from '@/store/onboarding.store';
-import { color, ThemeProvider } from '@/theme';
+import { color } from '@/theme';
 import {
   registerForPushNotifications,
   setupNotificationHandlers,
@@ -155,14 +155,12 @@ function AppContent() {
 
 export default function RootLayout() {
   return (
-    <ThemeProvider>
-      <PaystackProvider
-        publicKey={PAYSTACK_PUBLIC_KEY || 'pk_live_unconfigured'}
-        currency="NGN"
-        defaultChannels={PAYSTACK_CHANNELS}
-      >
-        <AppContent />
-      </PaystackProvider>
-    </ThemeProvider>
+    <PaystackProvider
+      publicKey={PAYSTACK_PUBLIC_KEY || 'pk_live_unconfigured'}
+      currency="NGN"
+      defaultChannels={PAYSTACK_CHANNELS}
+    >
+      <AppContent />
+    </PaystackProvider>
   );
 }

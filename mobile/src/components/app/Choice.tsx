@@ -107,7 +107,8 @@ const styles = StyleSheet.create({
   stacked: { flexDirection: 'column', flexWrap: 'nowrap' },
   item: { minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1.5, borderColor: color.ink500, borderRadius: radius.control, backgroundColor: color.card },
   inline: { minWidth: TOUCH, alignItems: 'center' },
-  even: { flex: 1, paddingHorizontal: 6 },
+  // Shares the row, and moves to a second one when large text does not fit.
+  even: { flexGrow: 1, flexShrink: 0, maxWidth: '100%', paddingHorizontal: 6 },
   multi: { flexDirection: 'row', gap: 6 },
   picked: { backgroundColor: color.violet, borderColor: color.violet },
   text: { fontFamily: font.medium },

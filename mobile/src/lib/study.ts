@@ -49,7 +49,7 @@ export const DEFAULT_OPTIONS: StudyOptions = {
 };
 
 /** One tap sets everything a student in that situation is likely to want. */
-export const GOALS: Array<Choice<StudyOptions['goal']> & { hint: string; preset: Partial<StudyOptions> }> = [
+export const GOALS: (Choice<StudyOptions['goal']> & { hint: string; preset: Partial<StudyOptions> })[] = [
   {
     value: 'understand',
     label: 'Understand it',
@@ -112,13 +112,13 @@ export const GOALS: Array<Choice<StudyOptions['goal']> & { hint: string; preset:
   },
 ];
 
-export const STRICTNESS: Array<Choice<StudyOptions['strictness']> & { hint: string }> = [
+export const STRICTNESS: (Choice<StudyOptions['strictness']> & { hint: string })[] = [
   { value: 'strict', label: 'Only my notes', hint: 'Nothing from outside your files. Best when your lecturer sets questions from the notes.' },
   { value: 'balanced', label: 'Notes first', hint: 'Follows your files, and explains the parts they rush through.' },
   { value: 'expand', label: 'Go beyond', hint: 'Covers your files, then adds background and related ideas.' },
 ];
 
-export const LENGTHS: Array<Choice<StudyOptions['length']> & { hint: string }> = [
+export const LENGTHS: (Choice<StudyOptions['length']> & { hint: string })[] = [
   { value: 'short', label: 'Short', hint: '2 to 3 chapters' },
   { value: 'standard', label: 'Standard', hint: '3 to 5 chapters' },
   { value: 'deep', label: 'Detailed', hint: '5 to 8 chapters' },
@@ -217,7 +217,7 @@ export interface StudySource {
   pageCount: number;
   pagesDone: number;
   scannedCount: number;
-  files: Array<{ name: string; pageCount: number; available: boolean }>;
+  files: { name: string; pageCount: number; available: boolean }[];
   filesExpireAt?: string;
   createdAt: string;
 }

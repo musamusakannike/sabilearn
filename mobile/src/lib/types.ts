@@ -355,7 +355,7 @@ export interface ApiResponse<T> {
 
 export interface AiQuizQuestion {
   question: string;
-  options: Array<{ text: string; isCorrect: boolean }>;
+  options: { text: string; isCorrect: boolean }[];
   explanation: string;
   /** Page of the student's notes this came from. */
   page?: number;

@@ -8,9 +8,7 @@ export const PAYSTACK_PUBLIC_KEY =
 export const SUBSCRIPTION_AMOUNT_KOBO =
   typeof extra.subscriptionAmountKobo === 'number' ? extra.subscriptionAmountKobo : 300000;
 
-export const PAYSTACK_CHANNELS: Array<
-  'bank' | 'card' | 'qr' | 'ussd' | 'mobile_money' | 'bank_transfer'
-> = ['card', 'bank', 'ussd', 'bank_transfer', 'mobile_money', 'qr'];
+export const PAYSTACK_CHANNELS: ('bank' | 'card' | 'qr' | 'ussd' | 'mobile_money' | 'bank_transfer')[] = ['card', 'bank', 'ussd', 'bank_transfer', 'mobile_money', 'qr'];
 
 export function isPaystackConfigured(): boolean {
   return Boolean(PAYSTACK_PUBLIC_KEY) && !PAYSTACK_PUBLIC_KEY.includes('REPLACE');
