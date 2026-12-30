@@ -1,73 +1,85 @@
-import { Platform, Text, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
-import { IconLock } from '@tabler/icons-react-native';
-import { Course, PaymentStatus } from '@/lib/types';
+import React from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useIapPurchase } from '@/hooks/useIapPurchase';
 import { usePaystackPurchase } from '@/hooks/usePaystackPurchase';
+import { color } from '@/theme';
 import { formatKobo } from '@/lib/paystack';
-import GlassSurface from '@/components/ui/GlassSurface';
-import Button from '@/components/ui/Button';
-import { fontFamilies, spacing } from '@/theme';
-import { INK, MUTED, TINT_ORANGE } from '@/theme/brand';
+import type { Course } from '@/lib/types';
+import Button from '@/components/app/Button';
+import Sheet from '@/components/app/Sheet';
+import { Problem } from '@/components/app/States';
+import { Body, Small, Subheading } from '@/components/app/Text';
 
-interface CoursePaywallProps {
+interface PaywallProps {
   course: Course;
-  paymentStatus: PaymentStatus | null;
+  open: boolean;
+  onClose: () => void;
   onUnlocked: () => void;
 }
 
-export default function CoursePaywall({ course, paymentStatus, onUnlocked }: CoursePaywallProps) {
-  const iap = useIapPurchase();
-  const paystack = usePaystackPurchase();
-  const isPaystack = Platform.OS === 'android' || Platform.OS === 'web';
-  const subActive = paymentStatus?.subscription?.status === 'active';
-  const busy = isPaystack ? paystack.busy : iap.busy;
-  const priceString = isPaystack
-    ? paystack.priceString
-    : iap.priceString;
+/** iPhones buy through the App Store only, and Apple does not allow any other way to pay to be mentioned there. */
+export default function CoursePaywall(props: PaywallProps) {
+  return Platform.OS === 'ios' ? <AppStore {...props} /> : <Paystack {...props} />;
+}
 
-  const onSubscribe = async () => {
-    const ok = isPaystack ? await paystack.purchaseSubscription() : await iap.purchase();
-    if (ok) onUnlocked();
+function AppStore({ course, open, onClose, onUnlocked }: PaywallProps) {
+  const { priceString, purchase, restore, busy, loadingOffer, problem } = useIapPurchase();
+  const after = async (work: Promise<boolean>) => {
+    if (await work) onUnlocked();
   };
-
-  const onBuyCourse = async () => {
-    if (!isPaystack) return;
-    const ok = await paystack.purchaseCourse(course._id, course.price);
-    if (ok) onUnlocked();
-  };
-
   return (
-    <GlassSurface style={styles.card} tintColor={TINT_ORANGE}>
-      <View style={styles.row}>
-        <IconLock size={18} color={INK} />
-        <Text style={styles.title}>Premium course</Text>
+    <Sheet open={open} onClose={onClose} title="This is a paid course">
+      <View style={styles.part}>
+        <Body>{course.title} comes with all-access, which opens every paid course.</Body>
+        <Button busy={busy ? 'Opening the App Store' : loadingOffer && 'Getting the price'} onPress={() => void after(purchase())}>
+          {priceString ? `Subscribe, ${priceString} a month` : 'Subscribe'}
+        </Button>
+        <Button kind="outline" disabled={busy} onPress={() => void after(restore())}>
+          Restore purchases
+        </Button>
+        <Small>It renews every month until you cancel. You can cancel in your Apple account settings, at least 24 hours before the month ends.</Small>
+        <Problem>{problem}</Problem>
       </View>
-      <Text style={styles.body}>
-        {isPaystack
-          ? `${course.title} is a premium course. Pay with Paystack to unlock this course, or subscribe for all-access.`
-          : `${course.title} is included in SabiLearn Premium. Subscribe with the App Store to unlock every premium course.`}
-      </Text>
-      {!subActive && (
-        <Button fullWidth loading={busy} onPress={() => void onSubscribe()}>
-          Subscribe{priceString ? ` · ${priceString}` : ''}
+    </Sheet>
+  );
+}
+
+function Paystack({ course, open, onClose, onUnlocked }: PaywallProps) {
+  const { priceString, purchaseCourse, purchaseSubscription, busy, problem } = usePaystackPurchase();
+  const web = Platform.OS === 'web';
+  const after = async (work: Promise<boolean>) => {
+    if (await work) onUnlocked();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="This is a paid course">
+      {course.price > 0 ? (
+        <View style={[styles.part, styles.first]}>
+          <Subheading>This course, {formatKobo(course.price)}</Subheading>
+          <Body>Pay once and keep it.</Body>
+          <Button busy={busy && 'Opening payment page'} onPress={() => void after(purchaseCourse(course._id, course.price))}>
+            Buy this course
+          </Button>
+        </View>
+      ) : null}
+      <View style={styles.part}>
+        <Subheading>Every paid course, {priceString} a month</Subheading>
+        <Body>All-access also lets you make 5 quizzes or courses a day from your notes.</Body>
+        <Button kind="outline" disabled={busy} onPress={() => void after(purchaseSubscription())}>
+          {web ? 'Pay by transfer or USSD' : 'Get all-access'}
         </Button>
-      )}
-      {isPaystack && !subActive && course.price > 0 && (
-        <Button fullWidth variant="secondary" loading={busy} onPress={() => void onBuyCourse()}>
-          Unlock this course · {formatKobo(course.price)}
-        </Button>
-      )}
-      <Button fullWidth variant="secondary" onPress={() => router.push('/subscribe')}>
-        View all-access
-      </Button>
-    </GlassSurface>
+        {web ? (
+          <Button kind="outline" disabled={busy} onPress={() => void after(purchaseSubscription({ recurring: true }))}>
+            Pay by card
+          </Button>
+        ) : null}
+        <Small>{web ? 'Transfer and USSD last 30 days and do not renew. Card payments renew every month.' : 'It lasts 30 days and does not renew by itself.'}</Small>
+        <Problem>{problem}</Problem>
+      </View>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 20, padding: spacing.base, gap: spacing.sm, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  title: { fontSize: 16, fontFamily: fontFamilies.sansBold, color: INK },
-  body: { fontSize: 14, fontFamily: fontFamilies.sans, color: MUTED, lineHeight: 20 },
+  part: { gap: 10, paddingBottom: 8 },
+  first: { paddingBottom: 24, marginBottom: 22, borderBottomWidth: 1, borderBottomColor: color.line },
 });

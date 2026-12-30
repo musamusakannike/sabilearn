@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+
 import Purchases, { PurchasesPackage } from 'react-native-purchases';
 import { useAuthStore } from '@/store/auth.store';
 import { paymentApi } from '@/lib/api';
@@ -9,7 +9,7 @@ import * as haptics from '@/lib/haptics';
 function apiErrorMessage(err: unknown, fallback: string): string {
   const errorObj = err as { response?: { data?: { message?: string } }; message?: string; userCancelled?: boolean };
   if (errorObj?.userCancelled) return '';
-  return errorObj?.response?.data?.message || errorObj?.message || fallback;
+  return errorObj?.response?.data?.message || fallback;
 }
 
 export function useIapPurchase() {
@@ -19,6 +19,8 @@ export function useIapPurchase() {
   const [priceString, setPriceString] = useState<string | null>(null);
   const [loadingOffer, setLoadingOffer] = useState(true);
   const [busy, setBusy] = useState(false);
+  /** What went wrong last, for the screen to show next to its buttons. */
+  const [problem, setProblem] = useState('');
   const [configured, setConfigured] = useState(false);
 
   const loadOffering = useCallback(async () => {
@@ -59,18 +61,14 @@ export function useIapPurchase() {
 
   const purchase = useCallback(async (): Promise<boolean> => {
     if (!uid) {
-      Alert.alert('Sign in required', 'Sign in to subscribe.');
+      setProblem('Sign in to subscribe.');
       return false;
     }
     if (!pkg) {
-      Alert.alert(
-        'Store not ready',
-        Platform.OS === 'android'
-          ? 'Google Play products are not available yet. Install this build from Internal testing and check that premium_monthly is active.'
-          : 'App Store products are not available yet. Finish Paid Apps + tax in App Store Connect and use a sandbox Apple ID.'
-      );
+      setProblem('The App Store did not answer. Check your connection, then try again.');
       return false;
     }
+    setProblem('');
     setBusy(true);
     try {
       await identifyPurchasesUser(uid);
@@ -81,13 +79,13 @@ export function useIapPurchase() {
         haptics.success();
         return true;
       }
-      Alert.alert('Purchase incomplete', 'The store did not grant Premium. Try Restore purchases.');
+      setProblem('The App Store did not confirm the payment. If you were charged, tap Restore purchases.');
       return false;
     } catch (err) {
       const cancelled = (err as { userCancelled?: boolean })?.userCancelled;
       if (cancelled) return false;
       haptics.error();
-      Alert.alert('Could not complete purchase', apiErrorMessage(err, 'Please try again.'));
+      setProblem(apiErrorMessage(err, 'Please try again.'));
       return false;
     } finally {
       setBusy(false);
@@ -96,9 +94,10 @@ export function useIapPurchase() {
 
   const restore = useCallback(async (): Promise<boolean> => {
     if (!uid) {
-      Alert.alert('Sign in required', 'Sign in to restore purchases.');
+      setProblem('Sign in to restore purchases.');
       return false;
     }
+    setProblem('');
     setBusy(true);
     try {
       await identifyPurchasesUser(uid);
@@ -109,11 +108,11 @@ export function useIapPurchase() {
         haptics.success();
         return true;
       }
-      Alert.alert('No purchases found', 'We could not find an active subscription for this store account.');
+      setProblem('There is no active subscription on this Apple account.');
       return false;
     } catch (err) {
       haptics.error();
-      Alert.alert('Restore failed', apiErrorMessage(err, 'Please try again.'));
+      setProblem(apiErrorMessage(err, 'Please try again.'));
       return false;
     } finally {
       setBusy(false);
@@ -121,6 +120,7 @@ export function useIapPurchase() {
   }, [syncServer, uid]);
 
   return {
+    problem,
     pkg,
     priceString,
     loadingOffer,

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { usePaystack } from 'react-native-paystack-webview';
 import { useAuthStore } from '@/store/auth.store';
 import { paymentApi } from '@/lib/api';
@@ -8,7 +8,7 @@ import * as haptics from '@/lib/haptics';
 
 function apiErrorMessage(err: unknown, fallback: string): string {
   const errorObj = err as { response?: { data?: { message?: string } }; message?: string };
-  return errorObj?.response?.data?.message || errorObj?.message || fallback;
+  return errorObj?.response?.data?.message || fallback;
 }
 
 export function usePaystackPurchase() {
@@ -16,6 +16,8 @@ export function usePaystackPurchase() {
   const paystackContext = usePaystack();
   const popup = paystackContext?.popup;
   const [busy, setBusy] = useState(false);
+  /** What went wrong last, for the screen to show next to its buttons. */
+  const [problem, setProblem] = useState('');
 
   const priceString = formatKobo(SUBSCRIPTION_AMOUNT_KOBO);
 
@@ -27,10 +29,10 @@ export function usePaystackPurchase() {
       return true;
     }
     if (status === 'pending') {
-      Alert.alert('Payment pending', 'We are still confirming this payment. Check back in a moment.');
+      setProblem('This payment is not confirmed yet. Check again in a few minutes.');
       return false;
     }
-    Alert.alert('Payment failed', 'The charge was not completed. You were not billed.');
+    setProblem('The payment did not go through.');
     return false;
   }, []);
 
@@ -38,7 +40,7 @@ export function usePaystackPurchase() {
     async (opts: { email: string; amountKobo: number; reference: string }): Promise<boolean> => {
       return new Promise((resolve) => {
         if (!popup) {
-          Alert.alert('Payment error', 'Paystack popup is not available.');
+          setProblem('The payment page did not open. Try again.');
           resolve(false);
           return;
         }
@@ -56,7 +58,7 @@ export function usePaystackPurchase() {
           onCancel: () => resolve(false),
           onError: (err) => {
             haptics.error();
-            Alert.alert('Payment error', err?.message || 'Could not open Paystack checkout.');
+            setProblem(err?.message || 'The payment page did not open. Try again.');
             resolve(false);
           },
         });
@@ -68,13 +70,14 @@ export function usePaystackPurchase() {
   const purchaseSubscription = useCallback(
     async (opts?: { recurring?: boolean }): Promise<boolean> => {
       if (!user?.email) {
-        Alert.alert('Sign in required', 'Sign in to subscribe.');
+        setProblem('Sign in to subscribe.');
         return false;
       }
       if (!isPaystackConfigured()) {
-        Alert.alert('Payments unavailable', 'Paystack is not configured for this build.');
+        setProblem('Payments are not available in this version of the app.');
         return false;
       }
+      setProblem('');
       setBusy(true);
       try {
         if (Platform.OS === 'web') {
@@ -99,7 +102,7 @@ export function usePaystackPurchase() {
         });
       } catch (err) {
         haptics.error();
-        Alert.alert('Could not start payment', apiErrorMessage(err, 'Please try again.'));
+        setProblem(apiErrorMessage(err, 'Please try again.'));
         return false;
       } finally {
         if (Platform.OS !== 'web') {
@@ -113,13 +116,14 @@ export function usePaystackPurchase() {
   const purchaseCourse = useCallback(
     async (courseId: string, amountKobo: number): Promise<boolean> => {
       if (!user?.email) {
-        Alert.alert('Sign in required', 'Sign in to buy this course.');
+        setProblem('Sign in to buy this course.');
         return false;
       }
       if (!isPaystackConfigured()) {
-        Alert.alert('Payments unavailable', 'Paystack is not configured for this build.');
+        setProblem('Payments are not available in this version of the app.');
         return false;
       }
+      setProblem('');
       setBusy(true);
       try {
         if (Platform.OS === 'web') {
@@ -142,7 +146,7 @@ export function usePaystackPurchase() {
         });
       } catch (err) {
         haptics.error();
-        Alert.alert('Could not start payment', apiErrorMessage(err, 'Please try again.'));
+        setProblem(apiErrorMessage(err, 'Please try again.'));
         return false;
       } finally {
         if (Platform.OS !== 'web') {
@@ -154,6 +158,7 @@ export function usePaystackPurchase() {
   );
 
   return {
+    problem,
     busy,
     priceString,
     purchaseSubscription,
