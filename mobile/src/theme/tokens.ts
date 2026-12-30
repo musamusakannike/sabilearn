@@ -37,6 +37,7 @@ export const color = {
 /** One family per weight: React Native cannot pick a weight from a family by itself. */
 export const font = {
   text: 'InstrumentSans-Regular',
+  italic: 'InstrumentSans-Italic',
   medium: 'InstrumentSans-Medium',
   semibold: 'InstrumentSans-SemiBold',
   /** Headlines, and prices: Instrument Sans has no naira sign. */

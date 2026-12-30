@@ -8,12 +8,13 @@ import { useFonts } from 'expo-font';
 import { BricolageGrotesque_700Bold } from '@expo-google-fonts/bricolage-grotesque/700Bold';
 import { BricolageGrotesque_800ExtraBold } from '@expo-google-fonts/bricolage-grotesque/800ExtraBold';
 import { InstrumentSans_400Regular } from '@expo-google-fonts/instrument-sans/400Regular';
+import { InstrumentSans_400Regular_Italic } from '@expo-google-fonts/instrument-sans/400Regular_Italic';
 import { InstrumentSans_500Medium } from '@expo-google-fonts/instrument-sans/500Medium';
 import { InstrumentSans_600SemiBold } from '@expo-google-fonts/instrument-sans/600SemiBold';
 import NetInfo from '@react-native-community/netinfo';
 import { useAuthStore } from '@/store/auth.store';
 import { useOnboardingStore } from '@/store/onboarding.store';
-import { ThemeProvider, useTheme } from '@/theme';
+import { color, ThemeProvider } from '@/theme';
 import {
   registerForPushNotifications,
   setupNotificationHandlers,
@@ -28,11 +29,11 @@ import { PAYSTACK_CHANNELS, PAYSTACK_PUBLIC_KEY } from '@/lib/paystack';
 SplashScreen.preventAutoHideAsync();
 
 function AppContent() {
-  const { colors } = useTheme();
   const [fontsReady, fontError] = useFonts({
     'Bricolage-Bold': BricolageGrotesque_700Bold,
     'Bricolage-ExtraBold': BricolageGrotesque_800ExtraBold,
     'InstrumentSans-Regular': InstrumentSans_400Regular,
+    'InstrumentSans-Italic': InstrumentSans_400Regular_Italic,
     'InstrumentSans-Medium': InstrumentSans_500Medium,
     'InstrumentSans-SemiBold': InstrumentSans_600SemiBold,
   });
@@ -143,20 +144,10 @@ function AppContent() {
   }
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bgApp }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: color.page }}>
       <SafeAreaProvider>
         <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(auth)" />
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="notifications" />
-          <Stack.Screen name="settings" />
-          <Stack.Screen name="privacy" />
-          <Stack.Screen name="terms" />
-          <Stack.Screen name="subscribe" />
-          <Stack.Screen name="generate-course" />
-          <Stack.Screen name="payment-callback" />
-        </Stack>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.page } }} />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

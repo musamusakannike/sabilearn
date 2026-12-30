@@ -11,21 +11,16 @@ import GridPaper from './GridPaper';
 import Progress from './Progress';
 import { Price, Small, Strong, Subheading } from './Text';
 
-/** The course picture, or its code or first letter when there is none or it does not load. */
+/** The course picture, or its code or first letter while it loads, or when there is none. */
 export function CourseBanner({ course, style, size = 22 }: { course: Pick<Partial<Course>, 'banner' | 'title' | 'academicMeta'>; style?: StyleProp<ViewStyle>; size?: number }) {
   const [failed, setFailed] = useState(false);
   return (
     <View aria-hidden importantForAccessibility="no-hide-descendants" style={[styles.banner, style]}>
-      {course.banner && !failed ? (
-        <Image source={{ uri: course.banner }} contentFit="cover" onError={() => setFailed(true)} style={StyleSheet.absoluteFill} />
-      ) : (
-        <>
-          <GridPaper step={22} />
-          <Text allowFontScaling={false} style={[styles.code, { fontSize: size }]}>
-            {course.academicMeta?.courseCode || course.title?.charAt(0)}
-          </Text>
-        </>
-      )}
+      <GridPaper step={22} />
+      <Text allowFontScaling={false} style={[styles.code, { fontSize: size }]}>
+        {course.academicMeta?.courseCode || course.title?.charAt(0)}
+      </Text>
+      {course.banner && !failed ? <Image source={{ uri: course.banner }} contentFit="cover" onError={() => setFailed(true)} style={StyleSheet.absoluteFill} /> : null}
     </View>
   );
 }

@@ -9,6 +9,13 @@ export function initials(person: Named): string {
   return ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
 }
 
+/** An error whose message was written for students. */
+export class ReadableError extends Error {
+  readable = true;
+}
+
 /** The server's own message when it sent one, otherwise the fallback. */
-export const errorMessage = (error: unknown, fallback: string): string =>
-  (error as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;
+export const errorMessage = (error: unknown, fallback: string): string => {
+  const reason = error as { readable?: boolean; message?: string; response?: { data?: { message?: string } } } | undefined;
+  return (reason?.readable ? reason.message : reason?.response?.data?.message) || fallback;
+};

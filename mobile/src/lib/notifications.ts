@@ -193,6 +193,11 @@ export function mapActionUrlToMobileRoute(url?: string | null): string {
   if (quizMatch) return `/ai-quiz/${quizMatch[1]}`;
   if (url.startsWith('/dashboard/ai/quiz')) return '/ai-quiz';
 
+  if (url.startsWith('/dashboard/ai/summary')) return '/summarise';
+  if (url.startsWith('/dashboard/ai/ask')) return '/ask';
+  if (url.startsWith('/dashboard/leaderboard')) return '/leaderboard';
+  if (url.startsWith('/dashboard/playground')) return '/playground';
+
   if (url.startsWith('/dashboard/courses')) return '/(tabs)/courses';
   if (url.startsWith('/dashboard/progress')) return '/(tabs)';
   if (url.startsWith('/dashboard/notifications')) return '/notifications';
@@ -261,7 +266,7 @@ export async function scheduleLocalDailyReminder(
     identifier: LOCAL_REMINDER_ID,
     content: {
       title: 'Time to study',
-      body: 'A few minutes of flashcards keeps your progress moving.',
+      body: 'Your next lesson is ready when you are.',
       data: { actionUrl: '/(tabs)/courses', category: 'reminder', source: 'local' },
       ...(Platform.OS === 'android' ? { channelId: 'reminders' } : {}),
     },

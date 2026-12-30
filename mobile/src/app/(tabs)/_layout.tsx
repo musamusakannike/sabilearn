@@ -1,76 +1,60 @@
 import { Tabs } from 'expo-router';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
-import { IconHome, IconBook, IconTrophy, IconUser } from '@tabler/icons-react-native';
-import { fontFamilies } from '@/theme';
+import { color, font } from '@/theme';
 import { isLiquidGlassSupported } from '@/hooks/useLiquidGlass';
 import FallbackTabBar, { type FallbackTabBarProps } from '@/components/navigation/FallbackTabBar';
 import * as haptics from '@/lib/haptics';
 
-const ACCENT = '#FF8A1E';
-const MUTED = '#8E8E9F';
-const PAGE = '#FFFFFF';
-
-function IosLiquidGlassTabs() {
+/** Apple's own tab bar, on iPhones that have the glass one. */
+function AppleTabs() {
+  const page = { backgroundColor: color.page };
   return (
     <NativeTabs
       minimizeBehavior="onScrollDown"
-      tintColor={ACCENT}
-      iconColor={{ default: MUTED, selected: ACCENT }}
+      tintColor={color.violet}
+      iconColor={{ default: color.ink700, selected: color.violet }}
       labelStyle={{
-        default: { color: MUTED, fontFamily: fontFamilies.sansMedium, fontSize: 11 },
-        selected: { color: ACCENT, fontFamily: fontFamilies.sansBold, fontSize: 11 },
+        default: { color: color.ink700, fontFamily: font.medium, fontSize: 11 },
+        selected: { color: color.violet, fontFamily: font.semibold, fontSize: 11 },
       }}
-      blurEffect="systemChromeMaterialLight"
-      shadowColor="transparent"
-      disableTransparentOnScrollEdge
-      screenListeners={{
-        tabPress: () => haptics.selection(),
-      }}
+      screenListeners={{ tabPress: () => haptics.selection() }}
     >
-      <NativeTabs.Trigger name="index" contentStyle={{ backgroundColor: PAGE }}>
+      <NativeTabs.Trigger name="index" contentStyle={page}>
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="courses" contentStyle={{ backgroundColor: PAGE }}>
+      <NativeTabs.Trigger name="courses" contentStyle={page}>
         <NativeTabs.Trigger.Label>Courses</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'book', selected: 'book.fill' }} md="menu_book" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="leaderboard" contentStyle={{ backgroundColor: PAGE }}>
-        <NativeTabs.Trigger.Label>Leaderboard</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'trophy', selected: 'trophy.fill' }} md="emoji_events" />
+      <NativeTabs.Trigger name="ai-quiz" contentStyle={page}>
+        <NativeTabs.Trigger.Label>Quizzes</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="checklist" md="checklist" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="profile" contentStyle={{ backgroundColor: PAGE }}>
-        <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="playground" contentStyle={page}>
+        <NativeTabs.Trigger.Label>Code</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="chevron.left.forwardslash.chevron.right" md="code" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="profile" contentStyle={page}>
+        <NativeTabs.Trigger.Label>You</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'person', selected: 'person.fill' }} md="person" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );
 }
 
-function FallbackTabs() {
+function FlatTabs() {
   return (
-    <Tabs
-      tabBar={(props) => <FallbackTabBar {...(props as unknown as FallbackTabBarProps)} />}
-      screenListeners={{
-        tabPress: () => haptics.selection(),
-      }}
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: ACCENT,
-        tabBarInactiveTintColor: MUTED,
-      }}
-    >
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: ({ color }) => <IconHome size={22} color={color} /> }} />
-      <Tabs.Screen name="courses" options={{ title: 'Courses', tabBarIcon: ({ color }) => <IconBook size={22} color={color} /> }} />
-      <Tabs.Screen name="leaderboard" options={{ title: 'Leaderboard', tabBarIcon: ({ color }) => <IconTrophy size={22} color={color} /> }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ({ color }) => <IconUser size={22} color={color} /> }} />
+    <Tabs tabBar={(props) => <FallbackTabBar {...(props as unknown as FallbackTabBarProps)} />} screenOptions={{ headerShown: false }}>
+      <Tabs.Screen name="index" options={{ title: 'Home' }} />
+      <Tabs.Screen name="courses" options={{ title: 'Courses' }} />
+      <Tabs.Screen name="ai-quiz" options={{ title: 'Quizzes' }} />
+      <Tabs.Screen name="playground" options={{ title: 'Code' }} />
+      <Tabs.Screen name="profile" options={{ title: 'You' }} />
     </Tabs>
   );
 }
 
 export default function TabsLayout() {
-  if (isLiquidGlassSupported()) {
-    return <IosLiquidGlassTabs />;
-  }
-  return <FallbackTabs />;
+  return isLiquidGlassSupported() ? <AppleTabs /> : <FlatTabs />;
 }

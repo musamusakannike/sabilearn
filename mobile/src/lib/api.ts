@@ -2,6 +2,7 @@ import axios from 'axios';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { getToken, deleteToken } from './secureStorage';
+import { ReadableError } from './person';
 
 const DEFAULT_API_URL = 'https://api.sabilearn.online/api/v1';
 
@@ -259,86 +260,87 @@ export const aiApi = {
   deleteHistory: (id: string) => api.delete(`/ai/history/${id}`),
 };
 
-export function streamAiExplainMobile(
-  params: ExplainLessonParams,
-  onChunk: (chunk: string) => void,
-  onDone?: (fullText: string) => void,
-  onError?: (err: any) => void
-): () => void {
-  let isCancelled = false;
-  const xhr = new XMLHttpRequest();
-
-  (async () => {
-    try {
-      const token = await getToken();
-      xhr.open('POST', `${API_BASE_URL}/ai/explain`, true);
-      xhr.setRequestHeader('Content-Type', 'application/json');
-      xhr.setRequestHeader('X-Client-Platform', clientPlatform);
-      if (token) {
-        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-      }
-
-      let lastIndex = 0;
-      let fullText = '';
-      let pendingLine = '';
-      let streamError = '';
-
-      xhr.onprogress = () => {
-        if (isCancelled) return;
-        const newText = xhr.responseText.slice(lastIndex);
-        lastIndex = xhr.responseText.length;
-
-        // An event can be split across two progress updates.
-        const lines = (pendingLine + newText).split('\n');
-        pendingLine = lines.pop() ?? '';
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || trimmed === 'data: [DONE]') continue;
-          if (trimmed.startsWith('data: ')) {
-            try {
-              const parsed = JSON.parse(trimmed.slice(6));
-              if (parsed.error) streamError = parsed.error;
-              if (parsed.chunk) {
-                fullText += parsed.chunk;
-                onChunk(parsed.chunk);
-              }
-            } catch {
-              // ignore partial json
-            }
-          }
-        }
-      };
-
-      xhr.onload = () => {
-        if (isCancelled) return;
-        if (streamError) {
-          if (onError) onError(new Error(streamError));
-        } else if (xhr.status >= 200 && xhr.status < 300) {
-          if (onDone) onDone(fullText);
-        } else {
-          try {
-            const errJson = JSON.parse(xhr.responseText);
-            if (onError) onError(new Error(errJson.message || `Request failed with status ${xhr.status}`));
-          } catch {
-            if (onError) onError(new Error(`Request failed with status ${xhr.status}`));
-          }
-        }
-      };
-
-      xhr.onerror = () => {
-        if (isCancelled) return;
-        if (onError) onError(new Error('Network request failed'));
-      };
-
-      xhr.send(JSON.stringify({ ...params, stream: true }));
-    } catch (err) {
-      if (onError) onError(err);
-    }
-  })();
-
-  return () => {
-    isCancelled = true;
-    xhr.abort();
-  };
+export interface StudyToolAllowance {
+  limit: number;
+  remaining: number;
+  isSubscribed: boolean;
+  maxNotesLength?: number;
+  maxQuestionLength?: number;
 }
 
+export interface AiStreamEnd {
+  historyId?: string;
+  allowance?: StudyToolAllowance;
+}
+
+/**
+ * Sends a request and hands over the answer piece by piece as it is written.
+ * XMLHttpRequest because React Native's fetch only returns finished answers.
+ */
+export async function streamAi(path: string, params: object, onChunk: (chunk: string) => void, signal?: AbortSignal): Promise<{ text: string; end: AiStreamEnd | null }> {
+  const token = await getToken();
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let read = 0;
+    let pending = '';
+    let text = '';
+    let end: AiStreamEnd | null = null;
+    let problem = '';
+
+    const take = () => {
+      // An event can be split across two progress updates.
+      const lines = (pending + xhr.responseText.slice(read)).split('\n');
+      read = xhr.responseText.length;
+      pending = lines.pop() ?? '';
+      for (const line of lines) {
+        const event = line.trim();
+        if (!event.startsWith('data: ') || event === 'data: [DONE]') continue;
+        try {
+          const parsed = JSON.parse(event.slice(6));
+          if (parsed.error) problem = parsed.error;
+          if (parsed.done) end = parsed;
+          if (parsed.chunk) {
+            text += parsed.chunk;
+            onChunk(parsed.chunk);
+          }
+        } catch {
+          // Not a whole event.
+        }
+      }
+    };
+
+    xhr.open('POST', `${API_BASE_URL}${path}`, true);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.setRequestHeader('X-Client-Platform', clientPlatform);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.onprogress = () => {
+      if (!signal?.aborted && xhr.status < 300) take();
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        take();
+        if (problem) reject(new ReadableError(problem));
+        else resolve({ text, end });
+        return;
+      }
+      try {
+        reject(new ReadableError(JSON.parse(xhr.responseText).message));
+      } catch {
+        reject(new Error(`Request failed with status ${xhr.status}`));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Network request failed'));
+    xhr.onabort = () => reject(new Error('Stopped'));
+    signal?.addEventListener('abort', () => xhr.abort());
+    if (signal?.aborted) return reject(new Error('Stopped'));
+    xhr.send(JSON.stringify({ ...params, stream: true }));
+  });
+}
+
+/** Summarise and Ask share one daily limit. */
+export const studyToolsApi = {
+  allowance: () => api.get('/ai/study-tools/allowance').then((res) => res.data.data as StudyToolAllowance),
+  summarize: (text: string, onChunk: (chunk: string) => void, signal?: AbortSignal) => streamAi('/ai/summarize', { text }, onChunk, signal),
+  ask: (question: string, context: string, onChunk: (chunk: string) => void, signal?: AbortSignal) =>
+    streamAi('/ai/qa', { question, context: context || undefined }, onChunk, signal),
+};
