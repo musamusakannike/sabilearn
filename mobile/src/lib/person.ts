@@ -1,0 +1,14 @@
+type Named = { name?: string; firstName?: string; lastName?: string } | null | undefined;
+
+/** Full name, or an empty string while the account is still loading. */
+export const displayName = (person: Named): string =>
+  [person?.firstName, person?.lastName].filter(Boolean).join(' ').trim() || person?.name?.trim() || '';
+
+export function initials(person: Named): string {
+  const words = displayName(person).split(/\s+/).filter(Boolean);
+  return ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
+}
+
+/** The server's own message when it sent one, otherwise the fallback. */
+export const errorMessage = (error: unknown, fallback: string): string =>
+  (error as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;

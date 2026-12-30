@@ -1,3 +1,4 @@
+export { color, font, radius, TOUCH, GUTTER } from './tokens';
 export { lightColors, darkColors, type ThemeColors, type ColorToken } from './colors';
 export { spacing, type SpacingToken } from './spacing';
 export { fontFamilies, fontSizes, fontWeights, lineHeights, letterSpacing, type FontSizeToken, type FontFamilyToken } from './typography';

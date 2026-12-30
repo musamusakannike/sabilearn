@@ -4,13 +4,12 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import {
-  useFonts,
-  SpaceGrotesk_400Regular,
-  SpaceGrotesk_500Medium,
-  SpaceGrotesk_600SemiBold,
-  SpaceGrotesk_700Bold,
-} from '@expo-google-fonts/space-grotesk';
+import { useFonts } from 'expo-font';
+import { BricolageGrotesque_700Bold } from '@expo-google-fonts/bricolage-grotesque/700Bold';
+import { BricolageGrotesque_800ExtraBold } from '@expo-google-fonts/bricolage-grotesque/800ExtraBold';
+import { InstrumentSans_400Regular } from '@expo-google-fonts/instrument-sans/400Regular';
+import { InstrumentSans_500Medium } from '@expo-google-fonts/instrument-sans/500Medium';
+import { InstrumentSans_600SemiBold } from '@expo-google-fonts/instrument-sans/600SemiBold';
 import NetInfo from '@react-native-community/netinfo';
 import { useAuthStore } from '@/store/auth.store';
 import { useOnboardingStore } from '@/store/onboarding.store';
@@ -22,26 +21,23 @@ import {
   cancelLocalDailyReminder,
 } from '@/lib/notifications';
 import { syncQueuedSessions } from '@/lib/offlineSync';
-import { Image as ExpoImage } from 'expo-image';
 import { appUserId, identifyPurchasesUser } from '@/lib/iap';
 import { PaystackProvider } from 'react-native-paystack-webview';
 import { PAYSTACK_CHANNELS, PAYSTACK_PUBLIC_KEY } from '@/lib/paystack';
 
 SplashScreen.preventAutoHideAsync();
 
-const ONBOARDING_PRELOAD_ASSETS = [
-  require('@/assets/images/onboarding/mascot_hero_classroom.webp'),
-  require('@/assets/images/onboarding/tutor-mascot.webp'),
-];
-
 function AppContent() {
   const { colors } = useTheme();
-  const [fontsLoaded] = useFonts({
-    'SpaceGrotesk-Regular': SpaceGrotesk_400Regular,
-    'SpaceGrotesk-Medium': SpaceGrotesk_500Medium,
-    'SpaceGrotesk-SemiBold': SpaceGrotesk_600SemiBold,
-    'SpaceGrotesk-Bold': SpaceGrotesk_700Bold,
+  const [fontsReady, fontError] = useFonts({
+    'Bricolage-Bold': BricolageGrotesque_700Bold,
+    'Bricolage-ExtraBold': BricolageGrotesque_800ExtraBold,
+    'InstrumentSans-Regular': InstrumentSans_400Regular,
+    'InstrumentSans-Medium': InstrumentSans_500Medium,
+    'InstrumentSans-SemiBold': InstrumentSans_600SemiBold,
   });
+  // A font that fails to load must not leave the student on a blank screen.
+  const fontsLoaded = fontsReady || Boolean(fontError);
 
   const { user, isAuthenticated, isInitialized, initialize } = useAuthStore();
   const { hasOnboarded, isInitialized: onboardingInitialized, initialize: initOnboarding } = useOnboardingStore();
@@ -52,14 +48,6 @@ function AppContent() {
     initialize();
     initOnboarding();
   }, [initialize, initOnboarding]);
-
-  useEffect(() => {
-    if (!hasOnboarded) {
-      ONBOARDING_PRELOAD_ASSETS.forEach((asset) => {
-        ExpoImage.loadAsync(asset).catch(() => {});
-      });
-    }
-  }, [hasOnboarded]);
 
   useEffect(() => {
     if (fontsLoaded) {

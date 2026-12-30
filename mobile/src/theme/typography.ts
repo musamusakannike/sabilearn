@@ -1,12 +1,12 @@
-// Space Grotesk throughout, per SabiLearn brand rules.
+// Older names. New screens use `font` from ./tokens.
 export const fontFamilies = {
-  sans: 'SpaceGrotesk-Regular',
-  sansMedium: 'SpaceGrotesk-Medium',
-  sansSemiBold: 'SpaceGrotesk-SemiBold',
-  sansBold: 'SpaceGrotesk-Bold',
-  display: 'SpaceGrotesk-Bold',
-  displaySemiBold: 'SpaceGrotesk-SemiBold',
-  displayBold: 'SpaceGrotesk-Bold',
+  sans: 'InstrumentSans-Regular',
+  sansMedium: 'InstrumentSans-Medium',
+  sansSemiBold: 'InstrumentSans-SemiBold',
+  sansBold: 'InstrumentSans-SemiBold',
+  display: 'Bricolage-Bold',
+  displaySemiBold: 'Bricolage-Bold',
+  displayBold: 'Bricolage-Bold',
 } as const;
 
 export const fontSizes = {
